@@ -1,6 +1,6 @@
 # campus-traffic
 
-## Repository Structure
+场景基础骨架如下：
 
 ```text
 campus-traffic/
@@ -14,3 +14,5 @@ campus-traffic/
 ├── src/
 └── agents/
 ```
+
+每个目录均包含独立 `README.md` 用于说明用途和约定。

@@ -1,1 +1,3 @@
-# Placeholder
+# nodes
+
+场景节点目录，存放节点定义和配置。
