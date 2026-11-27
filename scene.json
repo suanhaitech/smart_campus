@@ -1,0 +1,54 @@
+{
+  "scene_id" : "smart_campus",
+  "name" : "智慧校园场景",
+  "type" : "application",
+  "version" : "0.1.0",
+  "owner" : "sftg_team",
+  "status" : "draft",
+  "summary" : "面向内部研发、算法、AI 应用和工程交付人员的智慧校园样板场景，用于验证校园感知、智能分析、仿真与决策优化能力，以及“场景 → APP → 工作流 → 节点 → 任务执行 → 可视化 → 报告”的完整闭环。\n",
+  "domains" : [ "transportation", "mobility", "simulation", "optimization", "report" ],
+  "docker_image_repository" : "node_library",
+  "docker_image_tag" : "LATEST",
+  "asset_summary" : {
+    "apps_count" : 1,
+    "workflows_count" : 0,
+    "nodes_count" : 3,
+    "knowledge_entries_count" : 2,
+    "validations_count" : 1,
+    "reports_count" : 1,
+    "datasets_count" : 1
+  },
+  "apps" : [ ],
+  "workflows" : [ {
+    "id" : "重心计算_2082350605187289088",
+    "name" : "重心计算",
+    "entry" : "workflows/重心计算_2082350605187289088.json"
+  }, {
+    "id" : "libenzhen_2084562890458796032",
+    "name" : "libenzhen",
+    "entry" : "workflows/libenzhen_2084562890458796032.json"
+  } ],
+  "nodes" : [ {
+    "id" : "uav_parametric_geometry",
+    "entry" : "nodes/nodes.json"
+  } ],
+  "knowledge_base" : {
+    "entry" : "knowledge/"
+  },
+  "datasets" : [ {
+    "id" : "simple_fixed_wing_demo",
+    "path" : "datasets/simple_fixed_wing_demo/"
+  } ],
+  "validations" : [ {
+    "id" : "lift_drag_smoke_check",
+    "entry" : "validations/lift_drag_smoke_check.yaml"
+  } ],
+  "reports" : [ {
+    "id" : "uav_validation_report",
+    "template" : "reports/uav_validation_report_template.md"
+  } ],
+  "contracts" : [ {
+    "id" : "scene_manifest_schema",
+    "entry" : "contracts/scene.schema.json"
+  } ]
+}
