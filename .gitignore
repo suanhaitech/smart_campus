@@ -1,0 +1,23 @@
+# Python 缓存、构建产物与本地环境
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+/build/
+/dist/
+
+# 本地编辑器设置
+/.vscode/
+
+# 原始输入与运行产物
+/data/raw/
+/runs/
+
+# 应用本地配置，保留配置示例
+/src/*/configs/*.local.json
+
+# 前端依赖、构建产物与地图快照
+node_modules/
+/src/campus_traffic/campus-map/dist/
+/src/campus_traffic/campus-map/public/data/

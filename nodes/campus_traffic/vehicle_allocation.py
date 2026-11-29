@@ -1,0 +1,98 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlencode, urlsplit, urlunsplit
+
+from cgraph.library import DataPort, ExeNodeType
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "src/campus_traffic/campus-map/public/data"
+
+
+def workbook(name, title, contents, reason):
+    return DataPort(
+        name=name, display_name=title, dtype="file", semantic_type=name,
+        description=f"必填工作簿。{contents}", extensions={"why_no_default": reason},
+    )
+
+
+class VehicleAllocation(ExeNodeType):
+    id = "campus_traffic.vehicle_allocation"
+    version = "1.0.0"
+    display_name = "校园交通分析与车辆配置"
+    category = "optimization.result"
+    description = (
+        "根据排课、住宿和校园空间数据，在 S2 就餐情景下估计乘车需求，"
+        "通过 V6 弹性配车为三条固定线路计算分时车辆数，并返回本次运行的地图链接。"
+    )
+    tags = ("校园交通", "固定线路", "车辆配置")
+    extensions = {"semantic_role": ["solver"], "physics_domains": ["general"]}
+    inputs = (
+        workbook("course_schedule", "排课数据", "提供教学周、星期、节次、班级和上课地点。",
+                 "缺少课表就无法生成教学活动。"),
+        workbook("student_data", "学生及住宿数据", "从 sheet1 读取班级人数和住宿分布所需数据。",
+                 "缺少住宿分布就无法估计宿舍起讫需求。"),
+        workbook("locations", "校园地点数据", "提供教学楼、宿舍和食堂等地点标识和坐标。",
+                 "缺少地点数据就无法定位活动起讫点。"),
+        workbook("road_nodes", "道路节点数据", "提供道路节点标识和坐标。",
+                 "缺少节点就无法定位路段端点。"),
+        workbook("road_edges", "道路边数据", "提供路段及其端点连接关系。",
+                 "缺少道路边就无法解析线路路径和距离。"),
+        workbook("xiaobai_stops", "小白站点数据", "提供站点标识、坐标及服务建筑关联。",
+                 "缺少站点就无法将活动需求关联至乘车站点。"),
+        workbook("route_table", "小白固定线路数据", "从 Sheet1 读取三条线路的站点和道路边序列。",
+                 "缺少线路序列就无法分配直达需求和车辆。"),
+    )
+    outputs = (
+        DataPort(
+            name="result", display_name="分时线路车辆配置结果", dtype="dict",
+            semantic_type="time_window_vehicle_allocation_result",
+            description="run_id（字符串）标识本次完成的运行，map_url（字符串）打开该次运行的分时配车地图。",
+        ),
+    )
+
+    @staticmethod
+    def run(**files):
+        paths = {}
+        for port in VehicleAllocation.inputs:
+            key, title = port.name, port.display_name
+            value = files.get(key)
+            if not isinstance(value, (str, os.PathLike)) or not value:
+                raise ValueError(f"缺少必填文件：{title}")
+            try:
+                path = Path(value).resolve(strict=True)
+                with path.open("rb") as stream:
+                    stream.read(1)
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{title}无法读取：{error}") from error
+            paths[key] = str(path)
+        base = urlsplit(os.environ.get("CAMPUS_TRAFFIC_MAP_URL", "http://127.0.0.1:5173/"))
+        if base.scheme not in ("http", "https") or not base.netloc or base.query or base.fragment:
+            raise ValueError("地图地址需要完整的 HTTP(S) 页面地址，不含查询或片段")
+        config = {"schema_version": 2, "kind": "application", "inputs": paths,
+                  "preprocessing": {"student_sheet": "sheet1"}, "demand": {"scenarios": ["S2"]},
+                  "output_root": str(ROOT / "runs"), "publication": {"enabled": False}}
+        with TemporaryDirectory(prefix="campus-n01-") as temp:
+            config_file = Path(temp) / "application.json"
+            config_file.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+            result_file = Path(temp) / "result.json"
+            source_root = ROOT / "src"
+            if not (source_root / "campus_traffic" / "__init__.py").is_file():
+                raise RuntimeError(f"N01 缺少本仓应用源码：{source_root}")
+            # A cgraph host can already have another campus_traffic package loaded.
+            # Resolve application imports in a fresh interpreter for this run.
+            environment = {**os.environ, "PYTHONPATH": str(source_root), "PYTHONUTF8": "1"}
+            process = subprocess.run(
+                [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
+                 str(config_file), str(DATA), str(result_file)],
+                cwd=source_root, env=environment, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8",
+            )
+            if process.returncode:
+                raise RuntimeError(process.stderr.strip() or f"N01 执行失败：{process.returncode}")
+            run_id = json.loads(result_file.read_text(encoding="utf-8"))["run_id"]
+        url = urlunsplit(base._replace(query=urlencode({"run": run_id})))
+        return {"result": {"run_id": run_id, "map_url": url}}

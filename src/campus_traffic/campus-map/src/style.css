@@ -1,0 +1,413 @@
+:root {
+  font-family:
+    "Avenir Next", Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #244945;
+  background: #dce9e5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+
+  --text-color: #244945;
+  --muted-text: #64817d;
+  --map-background: #dce9e5;
+  --campus-ground: #f7f3e8;
+  --campus-frame-border: #c8d7d1;
+  --panel-background: rgba(255, 253, 247, 0.96);
+  --panel-background-solid: #fffdf7;
+  --panel-border: #c7d5d0;
+  --panel-shadow: 0 2px 8px rgba(37, 72, 68, 0.16);
+  --soft-divider: #dbe4df;
+  --road-border: #c5d3d1;
+  --road-surface: #fffefd;
+  --teaching-color: #176a63;
+  --teaching-deep: #0f514c;
+  --dormitory-color: #5b326f;
+  --dining-color: #b45d26;
+  --other-location-color: #647b78;
+  --location-marker-outline: #fffdf7;
+  --junction-color: #365f5b;
+  --endpoint-color: #ef8a2f;
+  --endpoint-stroke: #a95018;
+  --xiaobai-stop-border: #0c7770;
+  --xiaobai-stop-fill: #fffdf7;
+  --station-demand-border: #0c7770;
+  --station-demand-fill: #2d9c91;
+  --station-demand-legend-fill: rgba(45, 156, 145, 0.3);
+  --route-line-1: #2563b8;
+  --route-line-2: #d97706;
+  --route-line-3: #7c3aad;
+  --xiaobai-service-teaching-background: #e2f0ec;
+  --xiaobai-service-dormitory-background: #eee6f2;
+  --xiaobai-service-other-background: #e9eeec;
+  --warning-color: #7a5311;
+  --warning-border: #dfc581;
+  --warning-background: rgba(255, 249, 229, 0.96);
+  --error-color: #a9342a;
+  --error-border: #e6a49d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  min-width: 320px;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100%;
+}
+
+.app-main {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.map-title-card {
+  position: absolute;
+  z-index: 900;
+  top: 1.1rem;
+  left: 1.25rem;
+  min-width: 15.5rem;
+  padding: 0.72rem 0.9rem 0.68rem 1rem;
+  border: 1px solid var(--panel-border);
+  border-left: 4px solid var(--teaching-color);
+  border-radius: 4px 9px 9px 4px;
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--text-color);
+}
+
+.map-title-card p {
+  margin: 0 0 0.23rem;
+  color: var(--teaching-deep);
+  font-size: 0.72rem;
+  font-weight: 850;
+  letter-spacing: 0.2em;
+  line-height: 1;
+}
+
+.map-title-card h1 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.map-title-card span {
+  display: block;
+  margin-top: 0.18rem;
+  color: var(--muted-text);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+.leaflet-container {
+  font-family: inherit;
+  cursor: grab;
+}
+
+.leaflet-container:active {
+  cursor: grabbing;
+}
+
+.leaflet-control-zoom {
+  overflow: hidden;
+  border: 1px solid var(--panel-border) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--panel-shadow) !important;
+}
+
+.leaflet-control-zoom a {
+  width: 2rem !important;
+  height: 2rem !important;
+  border-color: var(--panel-border) !important;
+  background: var(--panel-background) !important;
+  color: var(--teaching-deep) !important;
+  line-height: 1.9rem !important;
+}
+
+.leaflet-tooltip.map-tooltip {
+  padding: 0.32rem 0.48rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--text-color);
+  font-size: 0.72rem;
+}
+
+.campus-location-icon {
+  background: transparent;
+  border: 0;
+}
+
+.location-symbol {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 3px solid var(--location-marker-outline);
+  background: var(--teaching-color);
+  box-shadow: 0 2px 6px rgba(30, 67, 62, 0.3);
+  color: #fff;
+}
+
+.location-symbol svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.location-symbol--teaching {
+  border-radius: 9px;
+}
+
+.location-symbol--dormitory {
+  border-radius: 4px;
+  background: var(--dormitory-color);
+  clip-path: polygon(50% 0, 96% 24%, 96% 76%, 50% 100%, 4% 76%, 4% 24%);
+}
+
+.location-symbol--other {
+  border-radius: 50%;
+  background: var(--other-location-color);
+}
+
+.location-symbol--dining {
+  border-radius: 50%;
+  background: var(--dining-color);
+}
+
+.leaflet-tooltip.location-label {
+  padding: 0.1rem 0.28rem;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(255, 253, 247, 0.86);
+  box-shadow: none;
+  color: #294e49;
+  font-size: 0.66rem;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.leaflet-tooltip.location-label::before {
+  display: none;
+}
+
+.leaflet-tooltip.location-label--dormitory {
+  color: var(--dormitory-color);
+}
+
+.leaflet-tooltip.xiaobai-stop-tooltip {
+  padding: 0.24rem 0.42rem;
+  border: 1px solid var(--xiaobai-stop-border);
+  border-radius: 5px;
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--teaching-deep);
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.leaflet-tooltip-top.xiaobai-stop-tooltip::before {
+  border-top-color: var(--xiaobai-stop-border);
+}
+
+.xiaobai-stop-marker {
+  cursor: pointer;
+}
+
+.station-demand-marker {
+  pointer-events: none;
+}
+
+.xiaobai-stop-popup {
+  display: grid;
+  min-width: 9rem;
+  color: var(--text-color);
+}
+
+.xiaobai-stop-popup__eyebrow {
+  margin-bottom: 0.2rem;
+  color: var(--muted-text);
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.xiaobai-stop-popup__title {
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.xiaobai-stop-popup__meta {
+  margin: 0.3rem 0 0.45rem;
+  color: var(--muted-text);
+  font-size: 0.7rem;
+}
+
+.xiaobai-stop-popup__event {
+  margin: 0 0 0.5rem;
+  border-top: 1px solid var(--soft-divider);
+  padding-top: 0.45rem;
+  color: var(--teaching-deep);
+  font-size: 0.68rem;
+  font-weight: 750;
+}
+
+.xiaobai-stop-popup__metrics {
+  display: grid;
+  gap: 0.26rem;
+  margin: 0 0 0.25rem;
+}
+
+.xiaobai-stop-popup__metrics > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.xiaobai-stop-popup__metrics dt {
+  color: var(--muted-text);
+  font-size: 0.62rem;
+}
+
+.xiaobai-stop-popup__metrics dd {
+  margin: 0;
+  color: var(--text-color);
+  font-size: 0.68rem;
+  font-weight: 750;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.xiaobai-stop-popup__simulation-note {
+  margin: 0 0 0.52rem;
+  color: var(--muted-text);
+  font-size: 0.58rem;
+  text-align: right;
+}
+
+.xiaobai-stop-popup__service-label {
+  margin-bottom: 0.28rem;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.xiaobai-stop-popup__services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.xiaobai-stop-popup__service-tag {
+  padding: 0.16rem 0.4rem;
+  border-radius: 999px;
+  background: var(--xiaobai-service-teaching-background);
+  color: var(--teaching-deep);
+  font-size: 0.62rem;
+  font-weight: 750;
+}
+
+.xiaobai-stop-popup__service-tag--dormitory {
+  background: var(--xiaobai-service-dormitory-background);
+  color: var(--dormitory-color);
+}
+
+.xiaobai-stop-popup__service-tag--other {
+  background: var(--xiaobai-service-other-background);
+  color: var(--other-location-color);
+}
+
+.xiaobai-stop-popup__service-tag--dining {
+  background: #fff0e4;
+  color: var(--dining-color);
+}
+
+.xiaobai-stop-popup__empty {
+  color: var(--muted-text);
+  font-size: 0.65rem;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+}
+
+.leaflet-popup-content-wrapper {
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  color: var(--text-color);
+}
+
+.leaflet-popup-content {
+  margin: 0.7rem 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .map-title-card {
+    top: 0.65rem;
+    left: 0.65rem;
+    min-width: 12.7rem;
+    padding: 0.58rem 0.7rem 0.55rem 0.78rem;
+  }
+
+  .map-title-card p {
+    font-size: 0.58rem;
+    letter-spacing: 0.16em;
+  }
+
+  .map-title-card h1 {
+    font-size: 0.84rem;
+  }
+
+  .map-title-card span {
+    font-size: 0.55rem;
+  }
+
+  .location-symbol {
+    width: 26px;
+    height: 26px;
+  }
+
+  .location-symbol svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .leaflet-tooltip.location-label {
+    font-size: 0.59rem;
+  }
+}

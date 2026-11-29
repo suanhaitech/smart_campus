@@ -1,0 +1,86 @@
+{
+  "graph": {
+    "__type__": "Graph",
+    "uid": 2,
+    "starters": [
+      1
+    ],
+    "exposes": {
+      "__type__": "VariableGetItemExpr",
+      "target": 1,
+      "index": {
+        "__type__": "ConstExpr",
+        "value": "result"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "__type__": "Execute",
+      "uid": 1,
+      "source": "campus_traffic.vehicle_allocation",
+      "args": [],
+      "kwargs": {
+        "course_schedule": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "course_schedule"
+          }
+        },
+        "student_data": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "student_data"
+          }
+        },
+        "locations": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "locations"
+          }
+        },
+        "road_nodes": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "road_nodes"
+          }
+        },
+        "road_edges": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "road_edges"
+          }
+        },
+        "xiaobai_stops": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "xiaobai_stops"
+          }
+        },
+        "route_table": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "route_table"
+          }
+        }
+      },
+      "links": []
+    }
+  ],
+  "edges": [],
+  "subgraphs": {}
+}

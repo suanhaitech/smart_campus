@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "kind": "application",
+  "inputs": {
+    "course_schedule": "../../../data/raw/course_schedule.xlsx",
+    "student_data": "../../../data/raw/学生信息(3).xls",
+    "locations": "../../../data/raw/地点表.xlsx",
+    "road_nodes": "../../../data/raw/道路节点表.xlsx",
+    "road_edges": "../../../data/raw/道路边表.xlsx",
+    "xiaobai_stops": "../../../data/raw/小白站点表.xlsx",
+    "route_table": "../../../data/raw/小白路线表.xlsx"
+  },
+  "preprocessing": {
+    "student_sheet": "sheet1"
+  },
+  "demand": {
+    "scenarios": [
+      "S2"
+    ],
+    "model": {}
+  },
+  "scheduling": {},
+  "output_root": "../../../runs",
+  "publication": {
+    "enabled": false
+  }
+}
