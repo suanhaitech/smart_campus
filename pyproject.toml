@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-campus"
+version = "0.1.0"
+description = "智慧校园场景应用，包含校园交通预处理、需求预测、调度与运行编排"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.3,<3",
+    "numpy>=2.3,<3",
+    "openpyxl>=3.1,<4",
+    "xlrd>=2.0.1,<3",
+    "matplotlib>=3.10,<4",
+    "fealpy @ git+ssh://git@github.com/suanhaitech/fealpy.git@b5458219d6c7ff64f1197bdd84328a93ce44ce4d",
+]
+
+[project.optional-dependencies]
+node = ["cgraph==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["campus_traffic*"]
