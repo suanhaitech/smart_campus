@@ -3,9 +3,17 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .venv/
 /build/
 /dist/
+
+# 测试覆盖率产物
+.coverage
+.coverage.*
+htmlcov/
+coverage/
 
 # 本地编辑器设置
 /.vscode/
@@ -16,9 +24,17 @@ __pycache__/
 
 # 应用本地配置，保留配置示例
 /src/*/configs/*.local.json
+.env
+.env.local
+.env.*.local
 
-# 前端依赖、构建产物与地图快照
+# 前端依赖、工具缓存、构建产物与地图快照
 node_modules/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 /src/campus_traffic/campus-map/dist/
 /src/campus_traffic/campus-map/public/data/
-
