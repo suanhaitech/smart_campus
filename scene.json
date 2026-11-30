@@ -7,7 +7,7 @@
   "status" : "draft",
   "summary" : "面向内部研发、算法、AI 应用和工程交付人员的智慧校园样板场景，用于验证校园感知、智能分析、仿真与决策优化能力，以及“场景 → APP → 工作流 → 节点 → 任务执行 → 可视化 → 报告”的完整闭环。\n",
   "domains" : [ "transportation", "mobility", "simulation", "optimization", "report" ],
-  "docker_image_repository" : "node_library",
+  "docker_image_repository" : "uav_cax",
   "docker_image_tag" : "LATEST",
   "asset_summary" : {
     "apps_count" : 1,
@@ -51,4 +51,4 @@
     "id" : "scene_manifest_schema",
     "entry" : "contracts/scene.schema.json"
   } ]
-}
+,"cover_asset_id":"01a21c4a-abfd-79bb-983b-17869f8abae5"}
