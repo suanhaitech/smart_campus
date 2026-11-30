@@ -1,0 +1,42 @@
+# Python 缓存、构建产物与虚拟环境
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+/build/
+/dist/
+
+# 测试覆盖率
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+
+# 本地编辑器设置
+/.vscode/
+
+# 原始输入与运行产物
+/data/raw/
+/runs/
+
+# 本地配置
+/src/*/configs/*.local.json
+.env
+.env.local
+.env.*.local
+
+# 前端依赖、缓存与日志
+node_modules/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 地图构建产物与运行快照
+/src/campus_traffic/campus-map/dist/
+/src/campus_traffic/campus-map/public/data/
