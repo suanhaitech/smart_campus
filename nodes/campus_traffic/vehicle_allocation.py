@@ -57,7 +57,7 @@ class VehicleAllocation(ExeNodeType):
         DataPort(
             name="result", display_name="分时线路车辆配置结果", dtype="dict",
             semantic_type="time_window_vehicle_allocation_result",
-            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 schedule_csv 和 snapshot_dir。",
+            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 map_image、schedule_csv 和 snapshot_dir。",
         ),
     )
 
@@ -110,7 +110,8 @@ class VehicleAllocation(ExeNodeType):
             environment = {**os.environ, "PYTHONPATH": str(source_root), "PYTHONUTF8": "1"}
             process = subprocess.run(
                 [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
-                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file)],
+                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file),
+                 *([str(task_dir)] if task_dir is not None else [])],
                 cwd=source_root, env=environment, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
             )
@@ -122,6 +123,7 @@ class VehicleAllocation(ExeNodeType):
         result = {"run_id": run_id, "map_url": url}
         if task_dir is not None:
             completed = Path(run["run_dir"]).relative_to(task_dir)
+            result["map_image"] = run["map_image"]
             result["schedule_csv"] = (completed / "scheduling/v6/time_window_schedule_v6.csv").as_posix()
             result["snapshot_dir"] = (completed / "visualization").as_posix()
         return {"result": result}

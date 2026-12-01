@@ -88,9 +88,12 @@ class N01WorkflowTest(unittest.TestCase):
             "CAMPUS_TRAFFIC_MAP_DATA_DIR": "",
         }):
             result = execute({**inputs, "storage": str(folder)})
-        self.assertEqual(set(result), {"run_id", "map_url", "schedule_csv", "snapshot_dir"})
+        self.assertEqual(set(result), {"run_id", "map_url", "map_image", "schedule_csv", "snapshot_dir"})
         run_id = result["run_id"]
         self.assertIsNone(result["map_url"])
+        self.assertEqual(result["map_image"], f"campus-map-{run_id}.png")
+        with (folder / result["map_image"]).open("rb") as preview:
+            self.assertEqual(preview.read(8), b"\x89PNG\r\n\x1a\n")
         completed = folder / "campus_traffic/runs/application/completed" / run_id
         self.assertEqual(read_json(completed / "manifest.json")["run_id"], run_id)
         self.assertEqual(folder / result["snapshot_dir"], completed / "visualization")
