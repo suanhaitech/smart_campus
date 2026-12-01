@@ -72,9 +72,11 @@ class VehicleAllocation(ExeNodeType):
         base = urlsplit(os.environ.get("CAMPUS_TRAFFIC_MAP_URL", "http://127.0.0.1:5173/"))
         if base.scheme not in ("http", "https") or not base.netloc or base.query or base.fragment:
             raise ValueError("地图地址需要完整的 HTTP(S) 页面地址，不含查询或片段")
+        output_root = Path(os.environ.get("CAMPUS_TRAFFIC_OUTPUT_ROOT") or ROOT / "runs").resolve()
+        map_data_dir = Path(os.environ.get("CAMPUS_TRAFFIC_MAP_DATA_DIR") or DATA).resolve()
         config = {"schema_version": 2, "kind": "application", "inputs": paths,
                   "preprocessing": {"student_sheet": "sheet1"}, "demand": {"scenarios": ["S2"]},
-                  "output_root": str(ROOT / "runs"), "publication": {"enabled": False}}
+                  "output_root": str(output_root), "publication": {"enabled": False}}
         with TemporaryDirectory(prefix="campus-n01-") as temp:
             config_file = Path(temp) / "application.json"
             config_file.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
@@ -87,7 +89,7 @@ class VehicleAllocation(ExeNodeType):
             environment = {**os.environ, "PYTHONPATH": str(source_root), "PYTHONUTF8": "1"}
             process = subprocess.run(
                 [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
-                 str(config_file), str(DATA), str(result_file)],
+                 str(config_file), str(map_data_dir), str(result_file)],
                 cwd=source_root, env=environment, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
             )

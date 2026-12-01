@@ -16,4 +16,4 @@ $env:N01_TEST_BASELINE_DIR = '<基线运行目录的绝对路径>'
 python -m unittest discover -s tests/campus_traffic -p test_n01_workflow.py -v
 ```
 
-本地配置使用当前仓库 `data/raw/` 中的七份工作簿，输入路径相对于配置文件解析。新算例输出写入当前仓库的 `runs/`，地图快照写入 `src/campus_traffic/campus-map/public/data/`。未设置 `N01_TEST_CONFIG` 时跳过真实算例，未设置 `N01_TEST_BASELINE_DIR` 时从当前仓库的原基线位置读取。基线目录仅供回归测试使用，手动运行算例只需要本地配置和输入工作簿。
+本地配置使用当前仓库 `data/raw/` 中的七份工作簿，输入路径相对于配置文件解析。手动运行默认将计算产物写入当前仓库的 `runs/`，将地图快照写入 `src/campus_traffic/campus-map/public/data/`。自动验收通过环境变量将两类产物写入临时目录。未设置 `N01_TEST_CONFIG` 时跳过真实算例，未设置 `N01_TEST_BASELINE_DIR` 时从当前仓库的原基线位置读取。基线目录仅供回归测试使用，手动运行算例只需要本地配置和输入工作簿。

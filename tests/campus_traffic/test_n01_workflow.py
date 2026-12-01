@@ -13,7 +13,7 @@ import pandas as pd
 from nodes.campus_traffic import catalog
 
 ROOT = Path(__file__).resolve().parents[2]
-GRAPH = ROOT / "workflows/campus_traffic/n01.json"
+GRAPH = ROOT / "workflows/campus_traffic_n01.json"
 NODE = "campus_traffic.vehicle_allocation"
 
 
@@ -60,31 +60,37 @@ class N01WorkflowTest(unittest.TestCase):
                         execute({**inputs, port.name: None})
 
     @unittest.skipUnless(os.getenv("N01_TEST_CONFIG"), "真实算例需要 N01_TEST_CONFIG")
-    def test_local_baseline(self):
+    def test_configured_output_baseline(self):
         config = Path(os.environ["N01_TEST_CONFIG"]).resolve()
         inputs = {key: str(config.parent / value) for key, value in read_json(config)["inputs"].items()}
         # The workflow host may expose a different package with the same name.
-        with tempfile.TemporaryDirectory() as folder:
-            foreign_package = Path(folder) / "campus_traffic"
-            foreign_package.mkdir()
-            (foreign_package / "__init__.py").write_text(
-                'raise RuntimeError("Foreign campus_traffic was imported")', encoding="utf-8"
-            )
-            with patch.dict(os.environ, {"PYTHONPATH": folder}):
-                result = execute(inputs)
+        # Keep the temporary base short enough for Windows to clean up nested artifacts.
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="n01-test-", dir=ROOT)))
+        foreign_package = folder / "campus_traffic"
+        foreign_package.mkdir()
+        (foreign_package / "__init__.py").write_text(
+            'raise RuntimeError("Foreign campus_traffic was imported")', encoding="utf-8"
+        )
+        output_root, map_data = folder / "runs", folder / "map-data"
+        with patch.dict(os.environ, {
+            "PYTHONPATH": str(folder),
+            "CAMPUS_TRAFFIC_OUTPUT_ROOT": str(output_root),
+            "CAMPUS_TRAFFIC_MAP_DATA_DIR": str(map_data),
+        }):
+            result = execute(inputs)
         self.assertEqual(set(result), {"run_id", "map_url"})
         run_id = result["run_id"]
         self.assertEqual(parse_qs(urlsplit(result["map_url"]).query), {"run": [run_id]})
-        data = ROOT / "src/campus_traffic/campus-map/public/data/snapshots" / run_id
+        data = map_data / "snapshots" / run_id
         self.assertEqual(read_json(data / "map-data-manifest.json")["source_run_id"], run_id)
-        completed = ROOT / "runs/application/completed"
+        completed = output_root / "application/completed"
         self.assertEqual(read_json(completed / run_id / "manifest.json")["run_id"], run_id)
         schedule = Path("scheduling/v6/time_window_schedule_v6.csv")
         keys = ["week", "day_of_week", "window_start", "window_end"]
         columns = [f"v6_ga_line_{i}_vehicles" for i in (1, 2, 3)]
         columns += ["v6_ga_active_vehicles", "v6_ga_idle_vehicles"]
-        baseline = "20261119T032333Z-6ef2be0b-9f6f7d96"
-        baseline_dir = Path(os.environ.get("N01_TEST_BASELINE_DIR", str(completed / baseline)))
+        baseline = ROOT / "runs/application/completed/20261119T032333Z-6ef2be0b-9f6f7d96"
+        baseline_dir = Path(os.environ.get("N01_TEST_BASELINE_DIR", baseline))
 
         def allocations(identifier):
             table = pd.read_csv(completed / identifier / schedule)
