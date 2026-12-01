@@ -20,7 +20,7 @@ def main():
     config = args.config.resolve()
     values = json.loads(config.read_text(encoding="utf-8-sig"))["inputs"]
     inputs = {port.name: str(config.parent / values[port.name]) if values.get(port.name) else None
-              for port in catalog.get_type(NODE).inputs}
+              for port in catalog.get_type(NODE).workbook_inputs}
     graph = cgraph.load_graph(json.loads(GRAPH.read_text(encoding="utf-8")))
     print(json.dumps(graph.lambdify()(**inputs), ensure_ascii=False))
 

@@ -1,4 +1,4 @@
-"""Run and publish one N01 application in the repository-scoped interpreter."""
+"""Run one N01 application and publish its map when a destination is supplied."""
 import json
 import sys
 from pathlib import Path
@@ -14,14 +14,16 @@ def main(config_file, data_dir, result_file):
     except Exception as error:
         print(f"N01 计算失败：{error}", file=sys.stderr)
         return 1
-    try:
-        publish_snapshot(run.run_dir, data_dir)
-    except Exception as error:
-        print(f"N01 发布失败，运行 {run.run_id} 已完成于 {run.run_dir}：{error}", file=sys.stderr)
-        return 1
-    result_file.write_text(json.dumps({"run_id": run.run_id}), encoding="utf-8")
+    if data_dir is not None:
+        try:
+            publish_snapshot(run.run_dir, data_dir)
+        except Exception as error:
+            print(f"N01 发布失败，运行 {run.run_id} 已完成于 {run.run_dir}：{error}", file=sys.stderr)
+            return 1
+    result_file.write_text(json.dumps({"run_id": run.run_id, "run_dir": str(run.run_dir)}), encoding="utf-8")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(*(Path(arg) for arg in sys.argv[1:])))
+    config, data, result = sys.argv[1:]
+    raise SystemExit(main(Path(config), Path(data) if data else None, Path(result)))

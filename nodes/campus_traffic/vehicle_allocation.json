@@ -5,7 +5,7 @@
   "kind": "execute",
   "meta": {
     "display_name": "校园交通分析与车辆配置",
-    "description": "根据排课、住宿和校园空间数据，在 S2 就餐情景下估计乘车需求，通过 V6 弹性配车为三条固定线路计算分时车辆数，并返回本次运行的地图链接。",
+    "description": "根据排课、住宿和校园空间数据，在 S2 就餐情景下估计乘车需求，通过 V6 弹性配车为三条固定线路计算分时车辆数，并返回本次运行的结果。",
     "category": "optimization.result",
     "tags": [
       "校园交通",
@@ -148,13 +148,28 @@
         "extensions": {
           "why_no_default": "缺少线路序列就无法分配直达需求和车辆。"
         }
+      },
+      {
+        "name": "storage",
+        "display_name": "任务结果目录",
+        "description": "平台运行时连接开始节点的存储端口。本地运行可留空。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": null,
+        "unit": null,
+        "extensions": {}
       }
     ],
     "outputs": [
       {
         "name": "result",
         "display_name": "分时线路车辆配置结果",
-        "description": "run_id（字符串）标识本次完成的运行，map_url（字符串）打开该次运行的分时配车地图。",
+        "description": "run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 schedule_csv 和 snapshot_dir。",
         "tags": [],
         "dtype": "dict",
         "default": null,

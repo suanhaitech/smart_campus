@@ -26,11 +26,11 @@ class VehicleAllocation(ExeNodeType):
     category = "optimization.result"
     description = (
         "根据排课、住宿和校园空间数据，在 S2 就餐情景下估计乘车需求，"
-        "通过 V6 弹性配车为三条固定线路计算分时车辆数，并返回本次运行的地图链接。"
+        "通过 V6 弹性配车为三条固定线路计算分时车辆数，并返回本次运行的结果。"
     )
     tags = ("校园交通", "固定线路", "车辆配置")
     extensions = {"semantic_role": ["solver"], "physics_domains": ["general"]}
-    inputs = (
+    workbook_inputs = (
         workbook("course_schedule", "排课数据", "提供教学周、星期、节次、班级和上课地点。",
                  "缺少课表就无法生成教学活动。"),
         workbook("student_data", "学生及住宿数据", "从 sheet1 读取班级人数和住宿分布所需数据。",
@@ -46,18 +46,25 @@ class VehicleAllocation(ExeNodeType):
         workbook("route_table", "小白固定线路数据", "从 Sheet1 读取三条线路的站点和道路边序列。",
                  "缺少线路序列就无法分配直达需求和车辆。"),
     )
+    inputs = (
+        *workbook_inputs,
+        DataPort(
+            name="storage", display_name="任务结果目录", dtype="file",
+            description="平台运行时连接开始节点的存储端口。本地运行可留空。",
+        ),
+    )
     outputs = (
         DataPort(
             name="result", display_name="分时线路车辆配置结果", dtype="dict",
             semantic_type="time_window_vehicle_allocation_result",
-            description="run_id（字符串）标识本次完成的运行，map_url（字符串）打开该次运行的分时配车地图。",
+            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 schedule_csv 和 snapshot_dir。",
         ),
     )
 
     @staticmethod
-    def run(**files):
+    def run(*, storage=None, **files):
         paths = {}
-        for port in VehicleAllocation.inputs:
+        for port in VehicleAllocation.workbook_inputs:
             key, title = port.name, port.display_name
             value = files.get(key)
             if not isinstance(value, (str, os.PathLike)) or not value:
@@ -69,11 +76,25 @@ class VehicleAllocation(ExeNodeType):
             except (OSError, ValueError) as error:
                 raise ValueError(f"{title}无法读取：{error}") from error
             paths[key] = str(path)
-        base = urlsplit(os.environ.get("CAMPUS_TRAFFIC_MAP_URL", "http://127.0.0.1:5173/"))
-        if base.scheme not in ("http", "https") or not base.netloc or base.query or base.fragment:
-            raise ValueError("地图地址需要完整的 HTTP(S) 页面地址，不含查询或片段")
-        output_root = Path(os.environ.get("CAMPUS_TRAFFIC_OUTPUT_ROOT") or ROOT / "runs").resolve()
-        map_data_dir = Path(os.environ.get("CAMPUS_TRAFFIC_MAP_DATA_DIR") or DATA).resolve()
+        task_dir = None
+        if storage not in (None, ""):
+            try:
+                task_dir = Path(storage).resolve(strict=True)
+                if not task_dir.is_dir():
+                    raise ValueError("需要目录路径")
+            except (OSError, TypeError, ValueError) as error:
+                raise ValueError(f"任务结果目录无效：{error}") from error
+        map_data = os.environ.get("CAMPUS_TRAFFIC_MAP_DATA_DIR")
+        if task_dir is None:
+            output_root = Path(os.environ.get("CAMPUS_TRAFFIC_OUTPUT_ROOT") or ROOT / "runs").resolve()
+            map_data = map_data or DATA
+        else:
+            output_root = task_dir / "campus_traffic" / "runs"
+        map_data_dir = Path(map_data).resolve() if map_data else None
+        if map_data_dir is not None:
+            base = urlsplit(os.environ.get("CAMPUS_TRAFFIC_MAP_URL", "http://127.0.0.1:5173/"))
+            if base.scheme not in ("http", "https") or not base.netloc or base.query or base.fragment:
+                raise ValueError("地图地址需要完整的 HTTP(S) 页面地址，不含查询或片段")
         config = {"schema_version": 2, "kind": "application", "inputs": paths,
                   "preprocessing": {"student_sheet": "sheet1"}, "demand": {"scenarios": ["S2"]},
                   "output_root": str(output_root), "publication": {"enabled": False}}
@@ -89,12 +110,18 @@ class VehicleAllocation(ExeNodeType):
             environment = {**os.environ, "PYTHONPATH": str(source_root), "PYTHONUTF8": "1"}
             process = subprocess.run(
                 [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
-                 str(config_file), str(map_data_dir), str(result_file)],
+                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file)],
                 cwd=source_root, env=environment, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
             )
             if process.returncode:
                 raise RuntimeError(process.stderr.strip() or f"N01 执行失败：{process.returncode}")
-            run_id = json.loads(result_file.read_text(encoding="utf-8"))["run_id"]
-        url = urlunsplit(base._replace(query=urlencode({"run": run_id})))
-        return {"result": {"run_id": run_id, "map_url": url}}
+            run = json.loads(result_file.read_text(encoding="utf-8"))
+        run_id = run["run_id"]
+        url = urlunsplit(base._replace(query=urlencode({"run": run_id}))) if map_data_dir is not None else None
+        result = {"run_id": run_id, "map_url": url}
+        if task_dir is not None:
+            completed = Path(run["run_dir"]).relative_to(task_dir)
+            result["schedule_csv"] = (completed / "scheduling/v6/time_window_schedule_v6.csv").as_posix()
+            result["snapshot_dir"] = (completed / "visualization").as_posix()
+        return {"result": result}
