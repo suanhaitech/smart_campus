@@ -21,14 +21,14 @@ def workbook(name, title, contents, reason):
 
 class VehicleAllocation(ExeNodeType):
     id = "campus_traffic.vehicle_allocation"
-    version = "1.0.0"
+    version = "2.0.0"
     display_name = "校园交通分析与车辆配置"
     category = "optimization.result"
     description = (
         "根据排课、住宿和校园空间数据，在 S2 就餐情景下估计乘车需求，"
         "通过 V6 弹性配车为三条固定线路计算分时车辆数，并返回本次运行的结果。"
     )
-    tags = ("校园交通", "固定线路", "车辆配置")
+    tags = ("campus-traffic", "fixed-route", "fleet-allocation", "genetic-algorithm")
     extensions = {"semantic_role": ["solver"], "physics_domains": ["general"]}
     workbook_inputs = (
         workbook("course_schedule", "排课数据", "提供教学周、星期、节次、班级和上课地点。",
@@ -50,14 +50,20 @@ class VehicleAllocation(ExeNodeType):
         *workbook_inputs,
         DataPort(
             name="storage", display_name="任务结果目录", dtype="file",
-            description="平台运行时连接开始节点的存储端口。本地运行可留空。",
+            semantic_type="task_output_directory",
+            description="平台运行时连接开始节点的存储端口，提供可写任务目录。本地运行可留空。",
         ),
     )
     outputs = (
         DataPort(
             name="result", display_name="分时线路车辆配置结果", dtype="dict",
             semantic_type="time_window_vehicle_allocation_result",
-            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 map_image、schedule_csv 和 snapshot_dir。",
+            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 schedule_csv 和 snapshot_dir。",
+        ),
+        DataPort(
+            name="snapshot_manifest", display_name="校园交通快照清单", dtype="file",
+            semantic_type="campus_traffic_snapshot_manifest",
+            description="本次完成运行的 snapshot.json，可连到校园地图可视化节点。",
         ),
     )
 
@@ -111,7 +117,7 @@ class VehicleAllocation(ExeNodeType):
             process = subprocess.run(
                 [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
                  str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file),
-                 *([str(task_dir)] if task_dir is not None else [])],
+                 *(["--no-convergence-plot"] if task_dir is not None else [])],
                 cwd=source_root, env=environment, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
             )
@@ -121,9 +127,9 @@ class VehicleAllocation(ExeNodeType):
         run_id = run["run_id"]
         url = urlunsplit(base._replace(query=urlencode({"run": run_id}))) if map_data_dir is not None else None
         result = {"run_id": run_id, "map_url": url}
+        run_dir = Path(run["run_dir"])
         if task_dir is not None:
-            completed = Path(run["run_dir"]).relative_to(task_dir)
-            result["map_image"] = run["map_image"]
+            completed = run_dir.relative_to(task_dir)
             result["schedule_csv"] = (completed / "scheduling/v6/time_window_schedule_v6.csv").as_posix()
             result["snapshot_dir"] = (completed / "visualization").as_posix()
-        return {"result": result}
+        return {"result": result, "snapshot_manifest": str(run_dir / "visualization/snapshot.json")}

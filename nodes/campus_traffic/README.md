@@ -1,10 +1,25 @@
 # 校园交通节点
 
-`vehicle_allocation.py` 为节点实现，`vehicle_allocation.json` 为单节点导出定义。节点 ID 为 `campus_traffic.vehicle_allocation`，通过 `from nodes.campus_traffic import catalog` 加载。
+节点通过 `from nodes.campus_traffic import catalog` 加载，平台使用同名 JSON 节点定义。
 
-在平台工作流画布中，把【开始】的【存储】连到 N01 的【任务结果目录】。节点将计算产物和地图数据写到该目录下的 `campus_traffic/runs/application/completed/<run_id>/`，并在结果中返回 `schedule_csv` 和 `snapshot_dir`，二者均相对于任务结果目录。平台网页对 CSV 或快照目录的预览和下载取决于现有的结果展示能力。
+| 节点 | ID | 版本 | 产物 |
+| --- | --- | --- | --- |
+| N01 校园交通分析与车辆配置 | `campus_traffic.vehicle_allocation` | `2.0.0` | 配车结果和本次运行的 `snapshot.json` |
+| N02 校园地图可视化 | `campus_traffic.map_visualization` | `1.0.0` | `campus-map.png` |
 
-打开平台结果查看器的【查看文件列表】，选择 `campus-map-<run_id>.png`。这是本次运行的校园线路配车地图，标有站点、三条线路和默认时段的配车数。图片保存在任务目录根部，文件名由结果字段 `map_image` 返回。图片中的英文字标可在无中文字体的容器中显示。
+修改节点类后，在仓库根目录运行 `python tools/export_node_json.py --clean` 重新生成节点定义，并用 `python tools/export_node_json.py --check` 检查同步情况。运行环境使用项目声明的 `cgraph==0.1.0`。
+
+## 平台工作流
+
+按 [联调参考工作流](../../tests/workflows/campus_traffic_map.json) 接线。旧画布原先从 N01 的 `result.map_image` 取图时，先刷新节点定义，再将最终输出接到 N02。
+
+1. 将【开始】的【存储】连到 N01 和 N02 的【任务结果目录】，再把七份工作簿连到 N01。
+2. 将 N01 的【校园交通快照清单】连到 N02 的同名输入，并把 N01 的执行出口连到 N02 的执行入口。
+3. 将 N02 的【校园配车地图】作为工作流的最终输出。在 N02 面板选择教学周、星期、时段和线路，保存后运行。`all` 表示全部线路，星期 `1` 表示周一，`5` 表示周五。
+
+默认图显示第 1 周周一 07:30–08:00 的全部线路。选单条线路时，图中保留校园道路，只画该线路及其服务站点。N02 将 `campus-map.png` 写到任务目录根部，供平台「可视化」预览。N01 将配车、快照和收敛 CSV 保存在 `campus_traffic/runs/application/completed/<run_id>/`。无可用中文字体时，图片使用英文标签。
+
+## 独立运行 N01
 
 接入任务结果目录时，若未配置地图发布目录，地图数据保存在运行目录的 `visualization/`，结果中的 `map_url` 为 `null`。本地运行可省略【任务结果目录】。已有部署配置可以继续使用以下环境变量：
 

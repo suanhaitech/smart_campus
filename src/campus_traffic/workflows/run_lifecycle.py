@@ -83,7 +83,7 @@ class RunDescription:
     contract_version: int = 1
 
 
-def _run(config, description: RunDescription) -> RunResult:
+def _run(config, description: RunDescription, *, include_convergence_plot: bool) -> RunResult:
     for path, digest in getattr(config,'source_hashes',{}).items():
         if sha256_file(path)!=digest:
             raise RuntimeError(f'配置解析后来源输入发生变化：{path}')
@@ -104,7 +104,7 @@ def _run(config, description: RunDescription) -> RunResult:
     try:
         write_manifest(staging / 'manifest.json', manifest)
         child_environment = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
-        stages = build_application_stage_plan(config, staging)
+        stages = build_application_stage_plan(config, staging, include_convergence_plot=include_convergence_plot)
         for stage in stages:
             current = stage.name
             try:
@@ -114,7 +114,7 @@ def _run(config, description: RunDescription) -> RunResult:
                 raise
             write_manifest(staging / 'manifest.json', manifest)
         current = 'cross_stage_validation'
-        manifest['metrics'] = validate_application_run(config, staging)
+        manifest['metrics'] = validate_application_run(config, staging, include_convergence_plot=include_convergence_plot)
         for name, path in snapshot['inputs'].items():
             if sha256_file(Path(path)) != input_records[name]['sha256']:
                 raise ValueError(f'运行期间输入发生变化：{name}')
@@ -146,5 +146,6 @@ def _run(config, description: RunDescription) -> RunResult:
         raise PipelineRunError(str(error), failed) from error
 
 
-def run_application(config):
-    return _run(config, RunDescription('application', 'application_contract_version', 2))
+def run_application(config, *, include_convergence_plot=True):
+    return _run(config, RunDescription('application', 'application_contract_version', 2),
+                include_convergence_plot=include_convergence_plot)

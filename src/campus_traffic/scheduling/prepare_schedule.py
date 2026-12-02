@@ -24,7 +24,9 @@ ALLOCATION_FILES = (
     "station_service_coverage.csv",
 )
 from .calculate_flexible_schedule import V6_TABLES
-SCHEDULE_FILES = (*V6_TABLES, "v6_summary.md", "v6_convergence.png")
+SCHEDULE_DATA_FILES = (*V6_TABLES, "v6_summary.md")
+CONVERGENCE_PLOT = "v6_convergence.png"
+SCHEDULE_FILES = (*SCHEDULE_DATA_FILES, CONVERGENCE_PLOT)
 
 
 def allocation_files(method):
@@ -47,6 +49,7 @@ class SchedulingInputs:
 class SchedulingArtifacts:
     directory: Path
     allocation_method: str = "od_direct_equal"
+    include_convergence_plot: bool = True
 
     @property
     def paths(self):
@@ -55,7 +58,7 @@ class SchedulingArtifacts:
             for folder, names in (
                 ("routes", ROUTE_FILES),
                 ("allocation", allocation_files(self.allocation_method)),
-                ("v6", SCHEDULE_FILES),
+                ("v6", SCHEDULE_FILES if self.include_convergence_plot else SCHEDULE_DATA_FILES),
             )
             for name in names
         )
@@ -177,7 +180,7 @@ def prepare_allocation(inputs, config, routes_dir, output_dir):
     return time, daily, wide
 
 
-def solve_schedule(config, routes_dir, allocation_dir, output_dir):
+def solve_schedule(config, routes_dir, allocation_dir, output_dir, *, include_convergence_plot=True):
     from .read_scheduling_inputs import load_time_demand, load_route_lengths
 
     from .read_scheduling_inputs import check_output_directory
@@ -185,13 +188,14 @@ def solve_schedule(config, routes_dir, allocation_dir, output_dir):
     check_output_directory(output_dir, (routes_dir, allocation_dir))
     time = load_time_demand(allocation_dir / "line_demand_by_time.csv")
     lengths = load_route_lengths(routes_dir / "route_length_summary.csv")
-    return solve_prepared_schedule(config, time, lengths, output_dir)
+    return solve_prepared_schedule(
+        config, time, lengths, output_dir, include_convergence_plot=include_convergence_plot
+    )
 
 
-def solve_prepared_schedule(config, time, lengths, output_dir):
+def solve_prepared_schedule(config, time, lengths, output_dir, *, include_convergence_plot=True):
     from .calculate_flexible_schedule import run_v6, V6_TABLES, validate_v6_tables
     from .write_scheduling_outputs import write_text
-    from .plot_scheduling_results import plot_lines
 
     tables = run_v6(time, lengths, config)
     write_tables(output_dir, dict(zip(V6_TABLES, tables)))
@@ -208,10 +212,13 @@ def solve_prepared_schedule(config, time, lengths, output_dir):
         "待命、上线准备、调车和窗口外时间不计入运营车时；不折算金额。",
         "上线与退出不占换线额度；假定车辆能够及时到位。", "",
     ]))
-    representative = tables[5].groupby(["week", "day_of_week", "window"], sort=True)
-    _, curve = next(iter(representative))
-    plot_lines([("V6 GA", curve.iteration, curve.best_fitness)], output_dir / "v6_convergence.png",
-               xlabel="迭代", ylabel="投入车辆数之和", title="V6 GA 收敛")
+    if include_convergence_plot:
+        from .plot_scheduling_results import plot_lines
+
+        representative = tables[5].groupby(["week", "day_of_week", "window"], sort=True)
+        _, curve = next(iter(representative))
+        plot_lines([("V6 GA", curve.iteration, curve.best_fitness)], output_dir / CONVERGENCE_PLOT,
+                   xlabel="迭代", ylabel="投入车辆数之和", title="V6 GA 收敛")
     validate_v6_tables(time, lengths, config, tables)
     return tables
 

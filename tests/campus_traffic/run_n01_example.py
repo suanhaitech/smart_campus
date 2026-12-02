@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from nodes.campus_traffic import catalog
 
-GRAPH = ROOT / "workflows/campus_traffic_n01.json"
+GRAPH = ROOT / "tests/workflows/campus_traffic_n01.json"
 NODE = "campus_traffic.vehicle_allocation"
 
 

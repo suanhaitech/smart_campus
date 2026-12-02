@@ -31,17 +31,21 @@ def build_demand_stage(config, base, demand):
                  tuple(output / name for name in DEMAND_FILES))
 
 
-def build_scheduling_stage_plan(config,run_dir):
-    from campus_traffic.scheduling.prepare_schedule import ROUTE_FILES,SCHEDULE_FILES,allocation_files
+def build_scheduling_stage_plan(config,run_dir,*,include_convergence_plot=True):
+    from campus_traffic.scheduling.prepare_schedule import ROUTE_FILES,SchedulingArtifacts,allocation_files
     ALLOCATION_FILES=allocation_files(config.scheduling.allocation_method)
     command=(sys.executable,'-m','campus_traffic.scheduling.command_line')
     parameters=run_dir/'parameters/scheduling.json'
     common=('--parameters',str(parameters))
     routes,allocation,v6=run_dir/'routes',run_dir/'allocation',run_dir/'v6'
+    artifacts=SchedulingArtifacts(run_dir, config.scheduling.allocation_method,
+                                  include_convergence_plot=include_convergence_plot)
+    v6_outputs=tuple(path for path in artifacts.paths if path.parent == v6)
+    plot_option=() if include_convergence_plot else ('--no-convergence-plot',)
     return (
         Stage('route_catalogs',command+('routes',)+common+('--output-dir',str(routes)),run_dir,(parameters,),tuple(routes/name for name in ROUTE_FILES)),
         Stage('line_demand',command+('allocate',)+common+('--routes-dir',str(routes),'--output-dir',str(allocation)),run_dir,(parameters,*(routes/name for name in ROUTE_FILES)),tuple(allocation/name for name in ALLOCATION_FILES)),
-        Stage('v6_schedule',command+('solve',)+common+('--routes-dir',str(routes),'--allocation-dir',str(allocation),'--output-dir',str(v6)),run_dir,(parameters,*(routes/name for name in ROUTE_FILES),*(allocation/name for name in ALLOCATION_FILES)),tuple(v6/name for name in SCHEDULE_FILES)),
+        Stage('v6_schedule',command+('solve',)+common+('--routes-dir',str(routes),'--allocation-dir',str(allocation),'--output-dir',str(v6))+plot_option,run_dir,(parameters,*(routes/name for name in ROUTE_FILES),*(allocation/name for name in ALLOCATION_FILES)),v6_outputs),
     )
 
 
@@ -52,7 +56,7 @@ def build_visualization_stage(inputs, run_dir, parameters):
     return Stage('visualization',(sys.executable,'-m','campus_traffic.visualization.command_line','prepare','--parameters',str(parameters),'--output-dir',str(output)),run_dir,(*inputs.paths,parameters),tuple(output/name for name in SNAPSHOT_FILES))
 
 
-def build_application_stage_plan(config,run_dir):
+def build_application_stage_plan(config,run_dir,*,include_convergence_plot=True):
     from dataclasses import replace
     from .execute_stage import write_manifest
     from campus_traffic.visualization.read_visualization_inputs import VisualizationInputs
@@ -64,5 +68,7 @@ def build_application_stage_plan(config,run_dir):
     write_manifest(schedule/'parameters/scheduling.json',parameters)
     inputs=VisualizationInputs(base,demand/'scenarios'/config.scenario.id,schedule,config.scenario.id,config.scheduling.allocation_method,run_dir.name)
     write_manifest(run_dir/'parameters/visualization.json',inputs.snapshot(run_dir))
-    stages=(*build_stage_plan(config.preprocessing,base),build_demand_stage(config,base,demand),*build_scheduling_stage_plan(config,schedule),build_visualization_stage(inputs,run_dir,run_dir/'parameters/visualization.json'))
+    stages=(*build_stage_plan(config.preprocessing,base),build_demand_stage(config,base,demand),
+            *build_scheduling_stage_plan(config,schedule,include_convergence_plot=include_convergence_plot),
+            build_visualization_stage(inputs,run_dir,run_dir/'parameters/visualization.json'))
     return tuple(replace(stage,cwd=run_dir) for stage in stages)

@@ -13,12 +13,15 @@ def validate_run(run_dir: Path) -> dict:
     return {**validate_written_course_data(spatial, courses),**validate_written_spatial_data(spatial)}
 
 
-def validate_application_run(config,run_dir):
+def validate_application_run(config,run_dir,*,include_convergence_plot=True):
     from campus_traffic.demand.prepare_demand import DemandInputs,DemandArtifacts,validate_written_demand
     from campus_traffic.scheduling.prepare_schedule import SchedulingInputs,SchedulingArtifacts,validate_written_schedule
     from campus_traffic.visualization.prepare_visualization import VisualizationInputs,VisualizationArtifacts,validate_written_visualization
     base=run_dir/'base_data';demand=run_dir/'demand';schedule=run_dir/'scheduling'
+    scheduling_artifacts = SchedulingArtifacts(
+        schedule, config.scheduling.allocation_method, include_convergence_plot=include_convergence_plot
+    )
     return {'preprocessing':validate_run(base),
         'demand':validate_written_demand(DemandInputs(base),config.scenario,config.model,DemandArtifacts(demand/'scenarios'/config.scenario.id)),
-        'scheduling':validate_written_schedule(SchedulingInputs(demand,base,config.scenario.id,config.route_table),config.scheduling,SchedulingArtifacts(schedule,config.scheduling.allocation_method)),
+        'scheduling':validate_written_schedule(SchedulingInputs(demand,base,config.scenario.id,config.route_table),config.scheduling,scheduling_artifacts),
         'visualization':validate_written_visualization(VisualizationInputs(base,demand/'scenarios'/config.scenario.id,schedule,config.scenario.id,config.scheduling.allocation_method,run_dir.name),VisualizationArtifacts(run_dir/'visualization'))}

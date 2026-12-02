@@ -25,6 +25,7 @@ def main(argv=None):
             command.add_argument("--routes-dir", type=Path, required=True)
         if mode == "solve":
             command.add_argument("--allocation-dir", type=Path, required=True)
+            command.add_argument("--no-convergence-plot", action="store_true")
     args = parser.parse_args(argv)
     try:
         document = json.loads(filesystem_path(args.parameters).read_text(encoding="utf-8-sig"))
@@ -55,7 +56,8 @@ def main(argv=None):
             prepare_allocation(inputs, config, args.routes_dir, args.output_dir)
         elif args.mode == "solve":
             solve_schedule(
-                config, args.routes_dir, args.allocation_dir, args.output_dir
+                config, args.routes_dir, args.allocation_dir, args.output_dir,
+                include_convergence_plot=not args.no_convergence_plot,
             )
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"调度输入错误：{error}", file=sys.stderr)

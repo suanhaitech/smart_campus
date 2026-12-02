@@ -1,0 +1,173 @@
+{
+  "id": "campus_traffic.map_visualization",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "校园地图可视化",
+    "description": "读取所选时段的配车快照，使用 Matplotlib 绘制校园道路、所选线路和站点，输出一张 PNG。",
+    "category": "result.visualization",
+    "tags": [
+      "campus-traffic",
+      "map-visualization",
+      "fleet-allocation",
+      "png"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "snapshot_manifest",
+        "display_name": "校园交通快照清单",
+        "description": "连接校园交通分析与车辆配置节点输出的 snapshot.json。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "campus_traffic_snapshot_manifest",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要指定一份配车计算结果。"
+        }
+      },
+      {
+        "name": "storage",
+        "display_name": "任务结果目录",
+        "description": "必填的可写任务目录，连接开始节点的存储端口。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "task_output_directory",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要指定地图图片保存位置。"
+        }
+      },
+      {
+        "name": "week",
+        "display_name": "教学周",
+        "description": "要展示的教学周，取值为 1–18，默认为第 1 周。",
+        "tags": [],
+        "dtype": "int",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 18,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "academic_week",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "day_of_week",
+        "display_name": "星期",
+        "description": "1 至 5 依次对应周一至周五，默认周一。",
+        "tags": [],
+        "dtype": "int",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 5,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "weekday_number",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "window_start",
+        "display_name": "时段开始时间",
+        "description": "各选项是一个服务窗口的开始时间，格式为 HH:mm，默认 07:30。",
+        "tags": [],
+        "dtype": "menu",
+        "default": "07:30",
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [
+          "07:30",
+          "09:40",
+          "11:50",
+          "14:00",
+          "16:10",
+          "18:20",
+          "19:00",
+          "21:10"
+        ],
+        "semantic_type": "service_window_start_time",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "line",
+        "display_name": "线路",
+        "description": "默认 all 显示全部线路。1、2、3 分别只显示对应线路及其服务站点。",
+        "tags": [],
+        "dtype": "menu",
+        "default": "all",
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [
+          "all",
+          "1",
+          "2",
+          "3"
+        ],
+        "semantic_type": "shuttle_route_selector",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "outputs": [
+      {
+        "name": "map_image",
+        "display_name": "校园配车地图",
+        "description": "任务结果目录中的 campus-map.png。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "campus_map_png",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "campus_traffic.map_visualization",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": [
+      "sink"
+    ],
+    "physics_domains": [
+      "general"
+    ]
+  }
+}
