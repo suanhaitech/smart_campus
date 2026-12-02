@@ -13,4 +13,6 @@ npm run dev
 
 在本目录执行 `npm run build:data` 可按 `../configs/application.local.json` 重新计算应用。该配置关闭自动发布，计算完成后在仓库根目录使用上述发布命令。前端数据校验调用当前环境的 Python，需先安装本仓包。
 
+网页和 N02 图片的底图、线路及地标配色统一在 [map-palette.json](src/map-palette.json) 中维护。
+
 生成的 `public/data/`、`node_modules/` 和 `dist/` 由 Git 忽略。地图通过 HTTPS 或 localhost 运行，以支持文件哈希校验。

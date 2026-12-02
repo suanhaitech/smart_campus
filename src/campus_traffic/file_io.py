@@ -1,6 +1,7 @@
 """供业务产物与运行清单共用的原子文件发布机制。"""
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
+import json
 import os
 import tempfile
 
@@ -68,6 +69,14 @@ def atomic_path(path):
     with _temporary_path(path) as temporary:
         yield temporary
         _replace_file(temporary, path)
+
+
+def write_json(path, value, *, allow_nan=True):
+    with atomic_path(path) as temporary:
+        filesystem_path(temporary).write_text(
+            json.dumps(value, ensure_ascii=False, indent=2, allow_nan=allow_nan) + "\n",
+            encoding="utf-8",
+        )
 
 
 def append_validation_report(report_path: Path, rows) -> None:

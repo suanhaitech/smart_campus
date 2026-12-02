@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from campus_traffic.file_io import write_json
 from campus_traffic.preprocessing.write_data_outputs import SPATIAL_FILES, COURSE_FILES
 from .execute_stage import Stage
 from .run_config import RunConfig
@@ -58,16 +59,15 @@ def build_visualization_stage(inputs, run_dir, parameters):
 
 def build_application_stage_plan(config,run_dir,*,include_convergence_plot=True):
     from dataclasses import replace
-    from .execute_stage import write_manifest
     from campus_traffic.visualization.read_visualization_inputs import VisualizationInputs
     base=run_dir/'base_data';demand=run_dir/'demand';schedule=run_dir/'scheduling'
     scenario=config.snapshot()['scenario']
-    write_manifest(demand/'parameters/model.json',config.model.snapshot())
-    write_manifest(demand/'parameters'/f'{config.scenario.id}.json',scenario)
+    write_json(demand/'parameters/model.json',config.model.snapshot())
+    write_json(demand/'parameters'/f'{config.scenario.id}.json',scenario)
     parameters={'demand_run':'../demand','preprocessing_run':'../base_data','scenario_id':config.scenario.id,'route_table':str(config.route_table),'scheduling':config.scheduling.snapshot()}
-    write_manifest(schedule/'parameters/scheduling.json',parameters)
+    write_json(schedule/'parameters/scheduling.json',parameters)
     inputs=VisualizationInputs(base,demand/'scenarios'/config.scenario.id,schedule,config.scenario.id,config.scheduling.allocation_method,run_dir.name)
-    write_manifest(run_dir/'parameters/visualization.json',inputs.snapshot(run_dir))
+    write_json(run_dir/'parameters/visualization.json',inputs.snapshot(run_dir))
     stages=(*build_stage_plan(config.preprocessing,base),build_demand_stage(config,base,demand),
             *build_scheduling_stage_plan(config,schedule,include_convergence_plot=include_convergence_plot),
             build_visualization_stage(inputs,run_dir,run_dir/'parameters/visualization.json'))

@@ -7,12 +7,6 @@ BASE_OUTPUT_COLUMNS = (
     "predicted_boarding_count",
 )
 
-SIMULATION_OUTPUT_COLUMNS = (
-    "simulation_run_id",
-    *GRID_KEY_COLUMNS,
-    "simulated_boarding_count",
-)
-
 FLOW_REQUIRED_COLUMNS = (
     "week",
     "day_of_week",

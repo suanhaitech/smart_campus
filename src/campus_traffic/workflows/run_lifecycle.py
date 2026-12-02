@@ -1,6 +1,6 @@
 """统一管理运行目录、清单及成功运行指针的唯一生命周期实现。"""
 from __future__ import annotations
-from campus_traffic.file_io import filesystem_path
+from campus_traffic.file_io import filesystem_path, sha256_file, write_json
 import hashlib
 import importlib.metadata
 import json
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .build_stage_plan import build_application_stage_plan
-from .execute_stage import StageExecutionError, artifact_record, execute_stage, sha256_file, utc_now
+from .execute_stage import StageExecutionError, artifact_record, execute_stage, utc_now
 from .validate_run import validate_application_run
 
 class PipelineRunError(RuntimeError):
@@ -25,9 +25,6 @@ class RunResult:
     run_id: str
     run_dir: Path
     manifest_path: Path
-
-
-from .execute_stage import write_manifest
 
 
 def environment_info() -> dict:
@@ -102,7 +99,7 @@ def _run(config, description: RunDescription, *, include_convergence_plot: bool)
         manifest['config_source']=config.config_source
     current = 'initialize_run'
     try:
-        write_manifest(staging / 'manifest.json', manifest)
+        write_json(staging / 'manifest.json', manifest)
         child_environment = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
         stages = build_application_stage_plan(config, staging, include_convergence_plot=include_convergence_plot)
         for stage in stages:
@@ -112,7 +109,7 @@ def _run(config, description: RunDescription, *, include_convergence_plot: bool)
             except StageExecutionError as error:
                 manifest['stages'].append(error.record)
                 raise
-            write_manifest(staging / 'manifest.json', manifest)
+            write_json(staging / 'manifest.json', manifest)
         current = 'cross_stage_validation'
         manifest['metrics'] = validate_application_run(config, staging, include_convergence_plot=include_convergence_plot)
         for name, path in snapshot['inputs'].items():
@@ -126,10 +123,10 @@ def _run(config, description: RunDescription, *, include_convergence_plot: bool)
         manifest.update(status='complete', completed_at=utc_now())
         scan_root = filesystem_path(staging, force=True)
         manifest['outputs'] = [artifact_record(staging / p.relative_to(scan_root), staging) for p in sorted(scan_root.rglob('*')) if p.is_file() and p.name != 'manifest.json']
-        write_manifest(staging / 'manifest.json', manifest)
+        write_json(staging / 'manifest.json', manifest)
         completed = root / 'completed' / run_id
         os.replace(filesystem_path(staging), filesystem_path(completed))
-        write_manifest(root / 'latest.json', {'schema_version': 1, 'pipeline_kind': description.kind, 'run_id': run_id, 'path': str(completed), 'manifest_sha256': sha256_file(completed / 'manifest.json'), 'completed_at': manifest['completed_at']})
+        write_json(root / 'latest.json', {'schema_version': 1, 'pipeline_kind': description.kind, 'run_id': run_id, 'path': str(completed), 'manifest_sha256': sha256_file(completed / 'manifest.json'), 'completed_at': manifest['completed_at']})
         return RunResult(run_id, completed, completed / 'manifest.json')
     except Exception as error:
         if not filesystem_path(staging).exists():
@@ -138,7 +135,7 @@ def _run(config, description: RunDescription, *, include_convergence_plot: bool)
         if not any(s['name'] == current and s['status'] == 'failed' for s in manifest['stages']):
             manifest['stages'].append({'name': current, 'status': 'failed', 'completed_at': utc_now()})
         try:
-            write_manifest(staging / 'manifest.json', manifest)
+            write_json(staging / 'manifest.json', manifest)
             failed = root / 'failed' / run_id
             os.replace(filesystem_path(staging), filesystem_path(failed))
         except OSError as archive_error:

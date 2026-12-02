@@ -172,26 +172,37 @@ class N01WorkflowTest(unittest.TestCase):
             [[row["start"] for row in read_json(snapshot.parent / "v6-scheduling.json")["metadata"]["windows"]]],
         )
 
-        colors = [(37, 99, 184), (168, 91, 4), (124, 58, 173)]
+        palette = read_json(ROOT / "src/campus_traffic/campus-map/src/map-palette.json")
 
-        def route_colors():
+        def palette_color(name):
+            return tuple(bytes.fromhex(palette[name].removeprefix("#")))
+
+        route_colors = [palette_color(f"route-line-{line}") for line in (1, 2, 3)]
+        map_colors = [palette_color(name) for name in
+                      ("map-background", "campus-ground", "road-border", "road-surface", "xiaobai-stop-border",
+                       "endpoint-color", "teaching-color", "dormitory-color", "dining-color")]
+
+        def has_colors(colors):
             rgb = np.rint(imread(image)[:, :, :3] * 255).astype(np.uint8)
+            rgb = rgb[:, rgb.shape[1] // 3:]
             return [bool((rgb == color).all(axis=2).any()) for color in colors]
 
         default_image = image.read_bytes()
         self.assertTrue(default_image.startswith(b"\x89PNG\r\n\x1a\n"))
-        self.assertEqual(route_colors(), [True, True, True])
+        self.assertTrue(all(has_colors(map_colors)))
+        self.assertEqual(has_colors(route_colors), [True, True, True])
         if evidence is not None:
             (evidence / "default.png").write_bytes(default_image)
         node = catalog.get_type(MAP_NODE)
         self.assertEqual(Path(node.run(storage=folder, snapshot_manifest=snapshot,
                                        window_start="09:40")["map_image"]), image)
         self.assertNotEqual(image.read_bytes(), default_image)
-        self.assertEqual(route_colors(), [True, True, True])
+        self.assertEqual(has_colors(route_colors), [True, True, True])
         if evidence is not None:
             shutil.copyfile(image, evidence / "alternate.png")
         node.run(storage=folder, snapshot_manifest=snapshot, window_start="09:40", line="2")
-        self.assertEqual(route_colors(), [False, True, False])
+        self.assertTrue(all(has_colors(map_colors)))
+        self.assertEqual(has_colors(route_colors), [False, True, False])
         self.assertEqual(list(folder.rglob("*.png")), [image])
         if evidence is not None:
             shutil.copyfile(image, evidence / "line-2.png")

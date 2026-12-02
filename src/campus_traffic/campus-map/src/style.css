@@ -2,40 +2,15 @@
   font-family:
     "Avenir Next", Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #244945;
-  background: #dce9e5;
+  color: var(--text-color);
+  background: var(--map-background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 
-  --text-color: #244945;
-  --muted-text: #64817d;
-  --map-background: #dce9e5;
-  --campus-ground: #f7f3e8;
-  --campus-frame-border: #c8d7d1;
   --panel-background: rgba(255, 253, 247, 0.96);
-  --panel-background-solid: #fffdf7;
-  --panel-border: #c7d5d0;
   --panel-shadow: 0 2px 8px rgba(37, 72, 68, 0.16);
-  --soft-divider: #dbe4df;
-  --road-border: #c5d3d1;
-  --road-surface: #fffefd;
-  --teaching-color: #176a63;
   --teaching-deep: #0f514c;
-  --dormitory-color: #5b326f;
-  --dining-color: #b45d26;
-  --other-location-color: #647b78;
-  --location-marker-outline: #fffdf7;
-  --junction-color: #365f5b;
-  --endpoint-color: #ef8a2f;
-  --endpoint-stroke: #a95018;
-  --xiaobai-stop-border: #0c7770;
-  --xiaobai-stop-fill: #fffdf7;
-  --station-demand-border: #0c7770;
-  --station-demand-fill: #2d9c91;
   --station-demand-legend-fill: rgba(45, 156, 145, 0.3);
-  --route-line-1: #2563b8;
-  --route-line-2: #d97706;
-  --route-line-3: #7c3aad;
   --xiaobai-service-teaching-background: #e2f0ec;
   --xiaobai-service-dormitory-background: #eee6f2;
   --xiaobai-service-other-background: #e9eeec;
@@ -210,7 +185,7 @@ select {
   border-radius: 3px;
   background: rgba(255, 253, 247, 0.86);
   box-shadow: none;
-  color: #294e49;
+  color: var(--location-label-color);
   font-size: 0.66rem;
   font-weight: 750;
   line-height: 1.25;

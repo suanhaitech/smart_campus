@@ -22,3 +22,7 @@ node = ["cgraph==0.1.0"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["campus_traffic*"]
+
+[tool.setuptools.package-data]
+campus_traffic = ["campus-map/src/map-palette.json"]
+"campus_traffic.visualization" = ["fonts/*.ttf", "fonts/OFL.txt"]

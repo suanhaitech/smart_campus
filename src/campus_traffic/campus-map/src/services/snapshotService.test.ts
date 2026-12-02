@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGACY_EVENT_TIMES } from './displayContracts'
 
 const encoder = new TextEncoder()
 async function hash(value: string) {
@@ -22,6 +23,38 @@ describe('固定快照加载', () => {
     await Promise.all([loadSnapshotJson('locations.geojson'), loadSnapshotJson('road-nodes.geojson')])
     expect(fetcher.mock.calls.filter(([url]) => url.includes('map-data-manifest'))).toHaveLength(1)
     expect(fetcher.mock.calls.every(([url]) => url.includes('map-data-manifest') || url.includes('/snapshots/run-1/'))).toBe(true)
+  })
+  it('读取旧版 Monte Carlo 文件并保留均值和分位数', async () => {
+    const { content, manifest } = await fixture()
+    const weeks = Array.from({ length: 18 }, (_, index) => index + 1)
+    const weekdays = [1, 2, 3, 4, 5]
+    const record = { station_id: 'S01', station_name: '站点1', mean_demand: 12.5,
+      p05_demand: 5, p50_demand: 12, p95_demand: 24, simulation_count: 100 }
+    const events = Object.fromEntries(weeks.flatMap(week => weekdays.flatMap(day =>
+      LEGACY_EVENT_TIMES.map(time => [`${week}|${day}|${time}`, [record]]),
+    )))
+    const demand = JSON.stringify({ schema_version: 1, events, metadata: {
+      weeks, weekdays, event_times: LEGACY_EVENT_TIMES, station_ids: ['S01'], event_count: 990,
+      record_count: 990, simulation_count: 100, global_max_mean_demand: record.mean_demand,
+      default_event: { week: 1, day_of_week: 1, demand_event_time: '07:30' },
+    } })
+    const legacyPath = 'snapshots/run-1/station-demand-statistics.json'
+    const index = manifest.artifacts.findIndex(({ target }) => target.endsWith('/station-demand.json'))
+    manifest.artifacts[index] = { target: legacyPath, sha256: await hash(demand), size: encoder.encode(demand).length }
+    vi.stubGlobal('location', { search: '?run=run-1' })
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith('/map-data-manifest.json')) return new Response(JSON.stringify(manifest))
+      if (url.endsWith(legacyPath)) return new Response(demand)
+      return new Response(content)
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const { loadDemandData } = await import('./demandDataService')
+    const dataset = await loadDemandData()
+    expect(dataset.schema_version).toBe(1)
+    expect(dataset.events['1|1|07:30']).toEqual([record])
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/data/snapshots/run-1/map-data-manifest.json', `/data/${legacyPath}`,
+    ])
   })
   it.each(['missing', 'mixed', 'duplicate', 'traversal'])('拒绝 %s 清单', async (kind) => {
     const { manifest } = await fixture()

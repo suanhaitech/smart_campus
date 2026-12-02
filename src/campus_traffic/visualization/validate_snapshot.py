@@ -1,9 +1,9 @@
 """快照文件、展示契约与跨文件引用校验。"""
-from campus_traffic.file_io import filesystem_path
+from campus_traffic.file_io import filesystem_path, sha256_file
 
 from pathlib import Path
 import math
-from .read_visualization_inputs import read_json, sha256, station_names, VIEW_FILES
+from .read_visualization_inputs import read_json, station_names, VIEW_FILES
 
 
 def validate_snapshot(directory):
@@ -27,7 +27,7 @@ def validate_snapshot(directory):
         if (
             not path.is_relative_to(directory)
             or not filesystem_path(path).is_file()
-            or sha256(path) != record["sha256"]
+            or sha256_file(path) != record["sha256"]
             or filesystem_path(path).stat().st_size != record["size"]
         ):
             raise ValueError("快照文件缺失、越界或哈希不符")

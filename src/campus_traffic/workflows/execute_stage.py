@@ -69,10 +69,3 @@ def execute_stage(stage: Stage, log_path: Path, environment: dict[str, str]) -> 
         record.update(completed_at=utc_now(), duration_seconds=round(time.monotonic() - start, 6))
     print(f'阶段完成：{stage.name}', flush=True)
     return record
-
-
-def write_manifest(path: Path, document: dict) -> None:
-    import json
-    from campus_traffic.file_io import atomic_path
-    with atomic_path(path) as temporary:
-        filesystem_path(temporary).write_text(json.dumps(document, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

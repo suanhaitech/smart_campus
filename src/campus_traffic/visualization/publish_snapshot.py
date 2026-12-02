@@ -5,10 +5,9 @@ from pathlib import Path
 import os
 import shutil
 import tempfile
-from campus_traffic.file_io import atomic_path, filesystem_path
-from .read_visualization_inputs import SNAPSHOT_FILES, read_json, sha256
+from campus_traffic.file_io import atomic_path, filesystem_path, sha256_file, write_json
+from .read_visualization_inputs import SNAPSHOT_FILES, read_json
 from .validate_snapshot import validate_snapshot
-from .write_snapshot import write_json
 
 
 @dataclass(frozen=True)
@@ -40,10 +39,10 @@ def publish_snapshot(completed_run, data_dir):
     validate_snapshot(source)
     inventory = {r["path"]: r["sha256"] for r in manifest["outputs"]}
     for name in SNAPSHOT_FILES:
-        if inventory.get("visualization/" + name) != sha256(source / name):
+        if inventory.get("visualization/" + name) != sha256_file(source / name):
             raise ValueError("快照与完成态运行清单不符")
     for name, path in manifest["config"]["inputs"].items():
-        if sha256(Path(path)) != manifest["inputs"][name]["sha256"]:
+        if sha256_file(Path(path)) != manifest["inputs"][name]["sha256"]:
             raise ValueError("运行来源已变化")
     if data_dir == run or data_dir.is_relative_to(run) or run.is_relative_to(data_dir):
         raise ValueError("发布目录不能覆盖来源运行")
@@ -55,7 +54,7 @@ def publish_snapshot(completed_run, data_dir):
             raise ValueError("快照目录越界")
         validate_snapshot(target)
         if any(
-            sha256(target / name) != sha256(source / name) for name in SNAPSHOT_FILES
+            sha256_file(target / name) != sha256_file(source / name) for name in SNAPSHOT_FILES
         ):
             raise ValueError("同名快照内容冲突")
     else:
@@ -73,19 +72,19 @@ def publish_snapshot(completed_run, data_dir):
     descriptor = {
         "schema_version": 1,
         "source_run_id": identifier,
-        "source_manifest_sha256": sha256(run / "manifest.json"),
+        "source_manifest_sha256": sha256_file(run / "manifest.json"),
         "scenario_id": snapshot["scenario_id"],
         "artifacts": [
             {
                 "target": (target / name).relative_to(data_dir).as_posix(),
-                "sha256": sha256(target / name),
+                "sha256": sha256_file(target / name),
                 "size": (filesystem_path(target / name)).stat().st_size,
             }
             for name in SNAPSHOT_FILES
         ],
     }
-    write_json(target / "map-data-manifest.json", descriptor)
-    write_json(data_dir / "map-data-manifest.json", descriptor)
+    write_json(target / "map-data-manifest.json", descriptor, allow_nan=False)
+    write_json(data_dir / "map-data-manifest.json", descriptor, allow_nan=False)
     return PublicationResult(target, data_dir / "map-data-manifest.json")
 
 
@@ -104,7 +103,7 @@ def check_active_snapshot(data_dir):
         path = (directory / record["target"]).resolve()
         if (
             not path.is_relative_to(directory / "snapshots")
-            or sha256(path) != record["sha256"]
+            or sha256_file(path) != record["sha256"]
             or filesystem_path(path).stat().st_size != record["size"]
         ):
             raise ValueError("活动快照路径或哈希非法")

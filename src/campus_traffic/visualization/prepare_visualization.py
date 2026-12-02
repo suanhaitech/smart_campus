@@ -1,5 +1,5 @@
 """组合展示投影与落盘校验，不管理运行生命周期。"""
-from campus_traffic.file_io import filesystem_path
+from campus_traffic.file_io import atomic_path, filesystem_path, sha256_file, write_json
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +8,7 @@ from .read_visualization_inputs import (
     VisualizationInputs,
     SNAPSHOT_FILES,
     SPATIAL_FILES,
+    VIEW_FILES,
     read_json,
     station_names,
 )
@@ -24,10 +25,8 @@ class VisualizationArtifacts:
 
 def prepare_visualization(inputs: VisualizationInputs, output_dir):
     import pandas as pd
-    from campus_traffic.file_io import atomic_path
     from .build_demand_views import normalize_deterministic, build_deterministic_dataset
     from .build_schedule_views import build_dataset
-    from .write_snapshot import write_json, write_snapshot
 
     output = Path(output_dir).resolve()
     for path in (
@@ -73,9 +72,27 @@ def prepare_visualization(inputs: VisualizationInputs, output_dir):
         )
         with atomic_path(output / name) as temporary:
             shutil.copyfile(filesystem_path(source), filesystem_path(temporary))
-    write_json(output / "station-demand.json", demand)
-    write_json(output / "v6-scheduling.json", schedule)
-    write_snapshot(output, inputs)
+    write_json(output / "station-demand.json", demand, allow_nan=False)
+    write_json(output / "v6-scheduling.json", schedule, allow_nan=False)
+    manifest = {
+        "schema_version": 1,
+        "source_run_id": inputs.source_run_id,
+        "scenario_id": inputs.scenario_id,
+        "allocation_method": inputs.allocation_method,
+        "display_versions": {
+            "demand": demand["schema_version"],
+            "schedule": schedule["schema_version"],
+        },
+        "artifacts": [
+            {
+                "path": name,
+                "sha256": sha256_file(output / name),
+                "size": filesystem_path(output / name).stat().st_size,
+            }
+            for name in VIEW_FILES
+        ],
+    }
+    write_json(output / "snapshot.json", manifest, allow_nan=False)
     artifacts = VisualizationArtifacts(output)
     validate_written_visualization(inputs, artifacts)
     return artifacts
@@ -83,7 +100,6 @@ def prepare_visualization(inputs: VisualizationInputs, output_dir):
 
 def validate_written_visualization(inputs, artifacts):
     from .validate_snapshot import validate_snapshot
-    from .read_visualization_inputs import sha256
 
     meta = read_json(artifacts.directory / "snapshot.json")
     if (
@@ -98,6 +114,6 @@ def validate_written_visualization(inputs, artifacts):
             if name == "xiaobai-routes.geojson"
             else inputs.preprocessing_run / "spatial" / name
         )
-        if sha256(source) != sha256(artifacts.directory / name):
+        if sha256_file(source) != sha256_file(artifacts.directory / name):
             raise ValueError("空间快照与来源不同")
     return validate_snapshot(artifacts.directory)

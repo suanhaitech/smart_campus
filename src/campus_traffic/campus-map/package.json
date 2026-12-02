@@ -5,9 +5,6 @@
   "type": "module",
   "scripts": {
     "build:data": "python -m campus_traffic.workflows.command_line application --config ../configs/application.local.json",
-    "build:demand-data": "npm run build:data --",
-    "check:demand-data": "npm run check:active-snapshot",
-    "check:scheduling-data": "npm run check:active-snapshot",
     "check:active-snapshot": "python -m campus_traffic.visualization.command_line check-active --data-dir public/data",
     "dev": "vite",
     "type-check": "vue-tsc --noEmit",

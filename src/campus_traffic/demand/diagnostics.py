@@ -26,6 +26,3 @@ class StatisticsValidationError(RuntimeError):
     def __init__(self, issues: Sequence[dict[str, str]]) -> None:
         super().__init__(f"发现 {len(issues)} 个阻断性统计校验问题")
         self.issues = list(issues)
-
-class AnalysisInputError(InputReadError):
-    """相应处理阶段读取输入失败时抛出的异常。"""

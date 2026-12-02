@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { createRouteLayers } from '../layers/createRouteLayers'
+import mapPalette from '../map-palette.json'
 import { useMapSelection } from '../composables/useMapSelection'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import L from 'leaflet'
@@ -108,9 +109,9 @@ const currentScheduleEvent = computed<V6ScheduleEvent | null>(() => {
 })
 
 const routeColors: Record<XiaobaiLineId, string> = {
-  1: '#2563b8',
-  2: '#d97706',
-  3: '#7c3aad',
+  1: mapPalette['route-line-1'],
+  2: mapPalette['route-line-2'],
+  3: mapPalette['route-line-3'],
 }
 
 const teachingIconSvg = `
@@ -167,11 +168,11 @@ const labelPlacements: Record<string, LabelPlacement> = {
   T15: { direction: 'left', offset: L.point(-8, 0) },
 }
 
-function cssColor(variableName: string, fallback: string): string {
+function cssColor(name: keyof typeof mapPalette): string {
   const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(variableName)
+    .getPropertyValue(`--${name}`)
     .trim()
-  return value || fallback
+  return value || mapPalette[name]
 }
 
 function escapeHtml(value: string): string {
@@ -566,7 +567,7 @@ onMounted(async () => {
       pane: 'road-casing-pane',
       interactive: false,
       style: {
-        color: cssColor('--road-border', '#c5d3d1'),
+        color: cssColor('road-border'),
         weight: 7.5,
         opacity: 1,
         lineCap: 'round',
@@ -578,7 +579,7 @@ onMounted(async () => {
       pane: 'road-pane',
       interactive: false,
       style: {
-        color: cssColor('--road-surface', '#fffefd'),
+        color: cssColor('road-surface'),
         weight: 4.5,
         opacity: 1,
         lineCap: 'round',
@@ -611,12 +612,12 @@ onMounted(async () => {
           pane: 'node-pane',
           radius: isEndpoint ? 4.5 : 2.5,
           color: isEndpoint
-            ? cssColor('--endpoint-stroke', '#a95018')
-            : cssColor('--junction-color', '#365f5b'),
+            ? cssColor('endpoint-stroke')
+            : cssColor('junction-color'),
           weight: isEndpoint ? 1.5 : 1,
           fillColor: isEndpoint
-            ? cssColor('--endpoint-color', '#ef8a2f')
-            : cssColor('--junction-color', '#365f5b'),
+            ? cssColor('endpoint-color')
+            : cssColor('junction-color'),
           fillOpacity: isEndpoint ? 1 : 0.75,
         })
       },
@@ -673,10 +674,10 @@ onMounted(async () => {
           const marker = L.circleMarker(latLng, {
             pane: 'station-demand-pane',
             radius: 7,
-            color: cssColor('--station-demand-border', '#0c7770'),
+            color: cssColor('station-demand-border'),
             weight: 1.5,
             opacity: 0,
-            fillColor: cssColor('--station-demand-fill', '#2d9c91'),
+            fillColor: cssColor('station-demand-fill'),
             fillOpacity: 0,
             interactive: false,
             className: 'station-demand-marker',
@@ -697,9 +698,9 @@ onMounted(async () => {
           const marker = L.circleMarker(latLng, {
             pane: 'xiaobai-stops-pane',
             radius: 6,
-            color: cssColor('--xiaobai-stop-border', '#125c58'),
+            color: cssColor('xiaobai-stop-border'),
             weight: 2.5,
-            fillColor: cssColor('--xiaobai-stop-fill', '#fffdf7'),
+            fillColor: cssColor('xiaobai-stop-fill'),
             fillOpacity: 1,
             className: 'xiaobai-stop-marker',
             renderer: xiaobaiStopRenderer,
@@ -801,9 +802,9 @@ onMounted(async () => {
     L.rectangle(campusFrameBounds, {
       pane: 'campus-pane',
       interactive: false,
-      color: cssColor('--campus-frame-border', '#c8d7d1'),
+      color: cssColor('campus-frame-border'),
       weight: 2,
-      fillColor: cssColor('--campus-ground', '#f7f3e8'),
+      fillColor: cssColor('campus-ground'),
       fillOpacity: 1,
     }).addTo(leafletMap)
 

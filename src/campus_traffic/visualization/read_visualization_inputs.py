@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import json
+from campus_traffic.file_io import filesystem_path
 
 SPATIAL_FILES = (
     "locations.geojson",
@@ -80,11 +81,6 @@ def event_key(week, day, time):
 
 def read_json(path):
     return json.loads(filesystem_path(Path(path)).read_text(encoding="utf-8-sig"))
-
-
-from campus_traffic.file_io import sha256_file, filesystem_path
-
-sha256 = sha256_file
 
 
 def station_names(document):

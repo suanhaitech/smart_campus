@@ -10,4 +10,4 @@
 | `tests/` | 自动测试、运行算例及 `tests/workflows/` 中的联调参考工作流 |
 | `validations/` | 工作流验证与验收报告 |
 
-校园交通入口见 [节点定义及平台接线](nodes/campus_traffic/README.md)、[测试与复现](tests/campus_traffic/README.md) 和 [地图工作流验收报告](validations/campus_traffic_map/README.md)。
+校园交通入口见 [参考工作流](tests/workflows/README.md)、[节点定义及平台接线](nodes/campus_traffic/README.md)、[测试与复现](tests/campus_traffic/README.md) 和 [地图工作流验收报告](validations/campus_traffic_map/README.md)。
