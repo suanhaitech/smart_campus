@@ -7,7 +7,7 @@
 
 ## 一、验收对象与目的
 
-验证 [N01 → N02 校园配车地图工作流](../../tests/workflows/campus_traffic_map.json) 在 S2 就餐情景下能生成与历史基线一致的分时配车结果，并用同一次运行的快照生成一张 PNG。N01 `2.0.0` 执行需求估计和 V6 遗传算法配车，N02 `1.0.0` 根据选定时段和线路绘图。节点端口及平台接线见 [校园交通节点](../../nodes/campus_traffic/README.md)。
+验证 [N01 → N02 校园配车地图工作流](../tests/workflows/campus_traffic_map.json) 在 S2 就餐情景下能生成与历史基线一致的分时配车结果，并用同一次运行的快照生成一张 PNG。N01 `2.0.0` 执行需求估计和 V6 遗传算法配车，N02 `1.0.0` 根据选定时段和线路绘图。节点端口及平台接线见 [校园交通节点](../nodes/campus_traffic/README.md)。
 
 ## 二、运行环境与输入
 
@@ -34,7 +34,7 @@
 
 ## 四、验证结果与对照
 
-本地运行 `tools/export_node_json.py --check` 成功。按 [测试与复现说明](../../tests/campus_traffic/README.md) 设置真实算例、基线目录和证据目录，再运行 `unittest`，**4 项全部通过**，耗时 139.406 秒。运行号为 `20261202T010305Z-6ef2be0b-7e10c724`。`v6_schedule` 阶段耗时 78.18 秒，完整 N01 运行约 129 秒。耗时对应本地环境及本次输入。见 E02、E03。
+本地运行 `tools/export_node_json.py --check` 成功。按 [测试与复现说明](../tests/campus_traffic/README.md) 设置真实算例、基线目录和证据目录，再运行 `unittest`，**4 项全部通过**，耗时 139.406 秒。运行号为 `20261202T010305Z-6ef2be0b-7e10c724`。`v6_schedule` 阶段耗时 78.18 秒，完整 N01 运行约 129 秒。耗时对应本地环境及本次输入。见 E02、E03。
 
 | 检查 | 实际结果 | 对照及判定 |
 | --- | --- | --- |
@@ -67,10 +67,10 @@
 
 | 编号 | 证据 | 版本或位置 |
 | --- | --- | --- |
-| E01 | 被测源码、节点和工作流文件摘要 | [tested-files.sha256](../../runs/validation/campus_traffic_map/20261202-090259/tested-files.sha256)，清单 SHA-256 `023996efb795d7d40cc017d168a59d5eb95ac74502a5fc00d0938b3a19c04bad` |
-| E02 | 运行清单、数据版本、阶段耗时 | [manifest.json](../../runs/validation/campus_traffic_map/20261202-090259/task/campus_traffic/runs/application/completed/20261202T010305Z-6ef2be0b-7e10c724/manifest.json) |
-| E03 | 本地测试入口及日志 | [复现说明](../../tests/campus_traffic/README.md) · [unittest.log](../../runs/validation/campus_traffic_map/20261202-090259/unittest.log) |
-| E04 | 画面与地理要素对照 | [默认地图](../../runs/validation/campus_traffic_map/20261202-090259/default.png) · [换时段地图](../../runs/validation/campus_traffic_map/20261202-090259/alternate.png) · [2 号线地图](../../runs/validation/campus_traffic_map/20261202-090259/line-2.png) · [map-check.log](../../runs/validation/campus_traffic_map/20261202-090259/map-check.log) |
+| E01 | 被测源码、节点和工作流文件摘要 | [tested-files.sha256](../runs/validation/campus_traffic_map/20261202-090259/tested-files.sha256)，清单 SHA-256 `023996efb795d7d40cc017d168a59d5eb95ac74502a5fc00d0938b3a19c04bad` |
+| E02 | 运行清单、数据版本、阶段耗时 | [manifest.json](../runs/validation/campus_traffic_map/20261202-090259/task/campus_traffic/runs/application/completed/20261202T010305Z-6ef2be0b-7e10c724/manifest.json) |
+| E03 | 本地测试入口及日志 | [复现说明](../tests/campus_traffic/README.md) · [unittest.log](../runs/validation/campus_traffic_map/20261202-090259/unittest.log) |
+| E04 | 画面与地理要素对照 | [默认地图](../runs/validation/campus_traffic_map/20261202-090259/default.png) · [换时段地图](../runs/validation/campus_traffic_map/20261202-090259/alternate.png) · [2 号线地图](../runs/validation/campus_traffic_map/20261202-090259/line-2.png) · [map-check.log](../runs/validation/campus_traffic_map/20261202-090259/map-check.log) |
 | R01 | `campus-traffic` 历史配车基线 | 完成运行 `20261119T032333Z-6ef2be0b-9f6f7d96` 内的 `scheduling/v6/time_window_schedule_v6.csv`。通过原算例产物渠道取得后，将运行目录设为 `N01_TEST_BASELINE_DIR` |
 
 文档结构和平台核对步骤依据 [工作流验证与验收报告模板](https://github.com/suanhaitech/tiangong/blob/develop/templates/application_scenarios/tiangong_workflow_validation_acceptance_report_template.md) 和 [场景仓和前后端联调指南](https://github.com/suanhaitech/tiangong/blob/develop/guides/场景仓和前后端联调指南.md)。

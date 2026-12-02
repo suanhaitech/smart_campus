@@ -1,3 +1,45 @@
-# kb
+# 场景知识库
 
-场景知识库目录，存放知识文档与数据。
+本知识库用于支持新人入门、知识沉淀和人与 AI 协作，收录场景概览、专业知识、共享知识及工作流与计算节点文档。
+
+## 目录结构
+
+```text
+kb/
+├── README.md
+├── scenario_overview.md
+├── topics/
+│   ├── README.md
+│   └── campus_traffic/
+│       └── README.md
+├── shared/
+│   └── README.md
+└── workflow_and_node_docs/
+    ├── README.md
+    └── campus_traffic/
+        ├── README.md
+        ├── campus_traffic_workflow_design.md
+        ├── vehicle_allocation_node.md
+        └── map_visualization_node.md
+```
+
+## 内容入口
+
+| 类型 | 入口 | 职责 |
+| --- | --- | --- |
+| 场景概览 | [场景概览](scenario_overview.md) | 说明场景范围、研究对象和总体能力 |
+| 专业知识 | [专业知识主题](topics/README.md) | 按专业方向组织知识点 |
+| 共享知识 | [共享知识](shared/README.md) | 收录跨主题复用的模型、算法和基础知识 |
+| 研发文档 | [工作流与计算节点文档](workflow_and_node_docs/README.md) | 说明工作流设计、节点职责和接口 |
+
+## 编写约定
+
+- 知识点默认使用单篇 Markdown。需要拆分时，在同一目录下组织相关文档，以 `README.md` 为统一入口。
+- 按主题需要说明背景与目标、模型、算法、工程经验、算例与验证、参考与关联。
+- 专业主题目录设置 `README.md`，说明范围、知识点索引和必要的阅读顺序。
+- 知识点与相关工作流和节点文档相互引用。
+- 所统计的知识点来自专业知识和共享知识栏目。场景概览及研发文档在对应栏目维护。
+
+专业知识和共享知识目录已预留。研发文档已收录校园交通工作流设计和计算节点说明。
+
+目录组织参考 [campus_traffic 知识库](http://172.20.163.11:1500/sftg/campus_traffic/-/tree/develop/kb?ref_type=heads)。文档编写遵循 [场景能力仓库知识库建设与知识点编写方式](https://github.com/suanhaitech/tiangong/blob/develop/guides/场景能力仓库知识库建设与知识点编写方式.md) 和 [知识点编写模板与指导](https://github.com/suanhaitech/tiangong/blob/develop/guides/知识点编写模板与指导.md)。
