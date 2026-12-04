@@ -1,0 +1,11 @@
+{
+  "id" : "2127985116927102976",
+  "name" : "智慧校园交通",
+  "description" : null,
+  "cover_asset_id" : "01a23509-9416-7164-bb6d-5cc31132f8d0",
+  "workflows" : [
+    {
+      "workflow_id" : "2127935765332758528"
+    }
+  ]
+}
