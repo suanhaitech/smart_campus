@@ -40,3 +40,4 @@ pnpm-debug.log*
 # 地图构建产物与运行快照
 /src/campus_traffic/campus-map/dist/
 /src/campus_traffic/campus-map/public/data/
+/nodes/node-total.json
