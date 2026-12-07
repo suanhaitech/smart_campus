@@ -400,35 +400,36 @@ class CourseSchedulingNode(ExeNodeType):
 
 
         
-import cgraph
-from pathlib import Path
+if __name__ == "__main__":
+    import cgraph
+    from pathlib import Path
 
-data_dir = Path(__file__).resolve().parents[1] / "src"
+    data_dir = Path(__file__).resolve().parents[1] / "src"
 
-course_scheduling = CourseSchedulingNode.construct()
+    course_scheduling = CourseSchedulingNode.construct()
 
-course_scheduling.subs(
-    str(data_dir / "教师任务落实.xlsx"),
-    str(data_dir / "学期任务落实.xlsx"),
-    str(data_dir / "教学班学生构成情况中间表2.csv"),
-    str(data_dir / "先行排课课程.xlsx"),
-    str(data_dir / "宿舍区到教学区距离表.xlsx"),
-    str(data_dir / "教室信息表.xlsx"),
-    str(data_dir / "班级信息表.xlsx"),
-    str(data_dir / "Calendar.json"),
-    str(data_dir / "report_test_dataset.xlsx"),
-)
+    course_scheduling.subs(
+        str(data_dir / "教师任务落实.xlsx"),
+        str(data_dir / "学期任务落实.xlsx"),
+        str(data_dir / "教学班学生构成情况中间表2.csv"),
+        str(data_dir / "先行排课课程.xlsx"),
+        str(data_dir / "宿舍区到教学区距离表.xlsx"),
+        str(data_dir / "教室信息表.xlsx"),
+        str(data_dir / "班级信息表.xlsx"),
+        str(data_dir / "Calendar.json"),
+        str(data_dir / "report_test_dataset.xlsx"),
+    )
 
-graph = cgraph.graph(
-    [course_scheduling],
-    outputs={
-        "optimal_sol": course_scheduling["optimal_sol"],
-        "optimal_val": course_scheduling["optimal_val"]
-    }
-)
+    graph = cgraph.graph(
+        [course_scheduling],
+        outputs={
+            "optimal_sol": course_scheduling["optimal_sol"],
+            "optimal_val": course_scheduling["optimal_val"]
+        }
+    )
 
-func = graph.lambdify()
+    func = graph.lambdify()
 
-result = func()
+    result = func()
 
-print(result)
+    print(result)

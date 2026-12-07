@@ -1,0 +1,229 @@
+{
+  "id": "course_scheduling.CourseSchedulingNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "排课问题",
+    "description": "利用元启发式算法排课",
+    "category": "optimization.algorithm",
+    "tags": [
+      "optimization",
+      "course scheduling",
+      "metaheuristic"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "教师任务落实",
+        "display_name": "教师任务落实",
+        "description": "教师任务落实",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "学期任务落实",
+        "display_name": "学期任务落实",
+        "description": "学期任务落实",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "教学班学生构成情况中间表2",
+        "display_name": "教学班学生构成情况中间表2",
+        "description": "教学班学生构成情况中间表2",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "先行排课课程",
+        "display_name": "先行排课课程",
+        "description": "先行排课课程",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "宿舍区到教学区距离表",
+        "display_name": "宿舍区到教学区距离表",
+        "description": "宿舍区到教学区距离表",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "教室信息表",
+        "display_name": "教室信息表",
+        "description": "教室信息表",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "班级信息表",
+        "display_name": "班级信息表",
+        "description": "班级信息表",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "Calendar",
+        "display_name": "Calendar",
+        "description": "Calendar",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      },
+      {
+        "name": "dataset",
+        "display_name": "dataset",
+        "description": "dataset",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供具体的课程信息，无法生成通用默认值。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "optimal_sol",
+        "display_name": "最优解",
+        "description": "最优解",
+        "tags": [],
+        "dtype": "tensor",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "float",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "optimal_val",
+        "display_name": "最优适应度值",
+        "description": "最优适应度值",
+        "tags": [],
+        "dtype": "float",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "float",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseSchedulingNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": "compute",
+    "physics_domains": "general",
+    "constraints": {}
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "id": "course_scheduling.CourseSchedulingAlgorithmNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "执行排课算法",
+    "description": "根据排课模型参数执行优化，输出找到的最佳排课解及其适应度。",
+    "category": "optimization.algorithm",
+    "tags": [
+      "optimization",
+      "course scheduling",
+      "metaheuristic"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "options",
+        "display_name": "排课模型参数",
+        "description": "CourseProblemBuildNode 输出的 TimetableOptions 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须接收数据构建节点提供的排课模型参数。"
+        }
+      },
+      {
+        "name": "population_size",
+        "display_name": "种群规模",
+        "description": "参与优化的个体数量，必须是至少为 12 的偶数。",
+        "tags": [],
+        "dtype": "int",
+        "default": 100,
+        "minimum": 50,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "int",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "max_iterations",
+        "display_name": "最大迭代次数",
+        "description": "优化算法的最大迭代次数。",
+        "tags": [],
+        "dtype": "int",
+        "default": 1000,
+        "minimum": 1,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "int",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "outputs": [
+      {
+        "name": "optimal_sol",
+        "display_name": "最优解",
+        "description": "优化算法找到的最佳排课解。",
+        "tags": [],
+        "dtype": "tensor",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "float",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "optimal_val",
+        "display_name": "最优适应度值",
+        "description": "最佳排课解对应的适应度值。",
+        "tags": [],
+        "dtype": "float",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "float",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseSchedulingAlgorithmNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": "compute",
+    "physics_domains": "general",
+    "constraints": {}
+  }
+}

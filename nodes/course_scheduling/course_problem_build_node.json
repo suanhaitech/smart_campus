@@ -1,0 +1,77 @@
+{
+  "id": "course_scheduling.CourseProblemBuildNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "构建排课问题",
+    "description": "使用读取节点的输出构建排课约束和模型参数。",
+    "category": "optimization.algorithm",
+    "tags": [
+      "course scheduling",
+      "problem building"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "course_data",
+        "display_name": "排课数据",
+        "description": "CourseDataLoadNode 输出的排课数据。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须接收读取节点提供的排课数据。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "options",
+        "display_name": "排课模型参数",
+        "description": "供算法排课节点使用的 TimetableOptions 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseProblemBuildNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": "compute",
+    "physics_domains": "general",
+    "constraints": {}
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "id": "course_scheduling.CourseFileReadNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "读取排课文件",
+    "description": "读取排课业务表格和校历，输出已加载的 SchoolCourseLoader 对象。",
+    "category": "optimization.algorithm",
+    "tags": [
+      "course scheduling",
+      "file reading"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "teacher_task_path",
+        "display_name": "教师任务落实",
+        "description": "上传教师任务落实文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "semester_task_path",
+        "display_name": "学期任务落实",
+        "description": "上传学期任务落实文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "class_student_map_path",
+        "display_name": "教学班学生构成情况中间表",
+        "description": "上传教学班学生构成情况中间表文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "priority_courses_path",
+        "display_name": "先行排课课程",
+        "description": "上传先行排课课程文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "dormitory_distance_path",
+        "display_name": "宿舍区到教学区距离表",
+        "description": "上传宿舍区到教学区距离表文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "room_info_path",
+        "display_name": "教室信息表",
+        "description": "上传教室信息表文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "class_info_path",
+        "display_name": "班级信息表",
+        "description": "上传班级信息表文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      },
+      {
+        "name": "calendar_path",
+        "display_name": "校历 JSON",
+        "description": "上传校历 JSON文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供本次排课使用的文件。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "load",
+        "display_name": "已读取的排课文件数据",
+        "description": "包含业务表格、校历和文件路径的 SchoolCourseLoader 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseFileReadNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": "compute",
+    "physics_domains": "general",
+    "constraints": {}
+  }
+}

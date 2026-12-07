@@ -1,0 +1,94 @@
+{
+  "id": "course_scheduling.CourseDataLoadNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "准备排课数据",
+    "description": "根据已读取的业务数据和课程数据集整理构建排课问题所需的数据。",
+    "category": "optimization.algorithm",
+    "tags": [
+      "course scheduling",
+      "data loading"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "load",
+        "display_name": "已读取的排课文件数据",
+        "description": "CourseFileReadNode 输出的 SchoolCourseLoader 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须接收文件读取节点的 load 输出。"
+        }
+      },
+      {
+        "name": "dataset_path",
+        "display_name": "课程数据集",
+        "description": "课程数据集的文件路径。",
+        "tags": [],
+        "dtype": "string",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须提供实际排课所用的课程数据集路径。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "course_data",
+        "display_name": "排课数据",
+        "description": "供数据构建节点使用的表格、课程模板和排课配置。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseDataLoadNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": "compute",
+    "physics_domains": "general",
+    "constraints": {}
+  }
+}
