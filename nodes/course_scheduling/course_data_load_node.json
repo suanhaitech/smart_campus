@@ -49,19 +49,17 @@
       {
         "name": "dataset_path",
         "display_name": "课程数据集",
-        "description": "课程数据集的文件路径。",
+        "description": "课程数据集的文件路径，默认使用仓库自带的数据集。",
         "tags": [],
         "dtype": "string",
-        "default": null,
+        "default": "report_test_dataset.xlsx",
         "minimum": null,
         "maximum": null,
         "max_length": null,
         "items": [],
         "semantic_type": "none",
         "unit": null,
-        "extensions": {
-          "why_no_default": "必须提供实际排课所用的课程数据集路径。"
-        }
+        "extensions": {}
       }
     ],
     "outputs": [

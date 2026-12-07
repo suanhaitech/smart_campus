@@ -4,6 +4,9 @@ from pathlib import Path
 from cgraph.library import DataPort, ExeNodeType
 
 
+DEFAULT_DATASET_NAME = "report_test_dataset.xlsx"
+
+
 class CourseDataLoadNode(ExeNodeType):
     version = "1.0.0"
     display_name = "准备排课数据"
@@ -24,9 +27,9 @@ class CourseDataLoadNode(ExeNodeType):
             name="dataset_path",
             display_name="课程数据集",
             dtype="string",
+            default=DEFAULT_DATASET_NAME,
             semantic_type="none",
-            description="课程数据集的文件路径。",
-            extensions={"why_no_default": "必须提供实际排课所用的课程数据集路径。"},
+            description="课程数据集的文件路径，默认使用仓库自带的数据集。",
         ),
     )
 
@@ -47,7 +50,7 @@ class CourseDataLoadNode(ExeNodeType):
     }
 
     @staticmethod
-    def run(load, dataset_path: str) -> dict[str, dict[str, object]]:
+    def run(load, dataset_path: str = DEFAULT_DATASET_NAME) -> dict[str, dict[str, object]]:
         """用已加载的业务表格和课程数据集准备 course_data。"""
         project_root = str(Path(__file__).resolve().parents[2])
         if project_root not in sys.path:
@@ -67,6 +70,8 @@ class CourseDataLoadNode(ExeNodeType):
             slots_per_day=10,
             global_forbidden=[(1, 6), (1, 7)],
         )
+        if dataset_path == DEFAULT_DATASET_NAME:
+            dataset_path = str(Path(project_root) / "src" / "course_scheduling" / dataset_path)
         templates = CourseDataLoader(dataset_path).load()
 
         data = {
