@@ -2,6 +2,7 @@ from cgraph.library import DataPort, ExeNodeType
 
 class CourseSchedulingNode(ExeNodeType):
 
+    id = "course_scheduling.CourseSchedulingNode"
     version = "1.0.0"
 
     display_name = "排课问题"

@@ -6,6 +6,7 @@ from cgraph.library import DataPort, ExeNodeType
 
 
 class CourseSchedulingAlgorithmNode(ExeNodeType):
+    id = "course_scheduling.CourseSchedulingAlgorithmNode"
     version = "1.0.0"
     display_name = "执行排课算法"
     description = "根据排课模型参数执行优化，输出找到的最佳排课解及其适应度。"

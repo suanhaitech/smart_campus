@@ -6,6 +6,7 @@ from cgraph.library import DataPort, ExeNodeType
 
 
 class CourseFileReadNode(ExeNodeType):
+    id = "course_scheduling.CourseFileReadNode"
     version = "1.0.0"
     display_name = "读取排课文件"
     description = "读取排课业务表格和校历，输出已加载的 SchoolCourseLoader 对象。"

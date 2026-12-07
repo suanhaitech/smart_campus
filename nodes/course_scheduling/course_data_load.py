@@ -8,6 +8,7 @@ DEFAULT_DATASET_NAME = "report_test_dataset.xlsx"
 
 
 class CourseDataLoadNode(ExeNodeType):
+    id = "course_scheduling.CourseDataLoadNode"
     version = "1.0.0"
     display_name = "准备排课数据"
     description = "根据已读取的业务数据和课程数据集整理构建排课问题所需的数据。"

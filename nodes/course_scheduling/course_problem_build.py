@@ -5,6 +5,7 @@ from cgraph.library import DataPort, ExeNodeType
 
 
 class CourseProblemBuildNode(ExeNodeType):
+    id = "course_scheduling.CourseProblemBuildNode"
     version = "1.0.0"
     display_name = "构建排课问题"
     description = "使用读取节点的输出构建排课约束和模型参数。"
