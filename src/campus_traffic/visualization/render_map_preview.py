@@ -6,7 +6,7 @@ from math import cos, radians
 from pathlib import Path
 
 from campus_traffic.contracts import DAYS_OF_WEEK, DEMAND_EVENT_TIMES, WEEKS
-from campus_traffic.file_io import atomic_path
+from campus_traffic.file_io import atomic_path, write_json
 from .build_schedule_views import LINE_IDS
 from .map_landmarks import draw_map_landmarks
 from .map_theme import PALETTE
@@ -84,7 +84,10 @@ def _draw_schedule_summary(figure, event, shown_lines, family):
               ha="right", color=color, weight="bold")
 
 
-def render_map_preview(snapshot_dir, destination, *, week=1, day_of_week=1, window_start="07:30", line="all"):
+def render_map_preview(
+    snapshot_dir, destination, *, week=1, day_of_week=1, window_start="07:30", line="all",
+    write_description=False,
+):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
@@ -168,6 +171,8 @@ def render_map_preview(snapshot_dir, destination, *, week=1, day_of_week=1, wind
                   prop={"family": family or "DejaVu Sans", "size": 10})
     with atomic_path(destination) as temporary:
         figure.savefig(temporary, format="png", dpi=155)
+    if write_description:
+        write_json(Path(destination).with_name("description.json"), {"type": "campus-map"})
 
 
 def main():
@@ -178,10 +183,11 @@ def main():
     parser.add_argument("--day-of-week", type=int, default=1)
     parser.add_argument("--window-start", default="07:30")
     parser.add_argument("--line", default="all")
+    parser.add_argument("--write-description", action="store_true", help="在图片同目录写入平台可视化标识")
     args = parser.parse_args()
     try:
         render_map_preview(args.snapshot_dir, args.destination, week=args.week, day_of_week=args.day_of_week,
-                           window_start=args.window_start, line=args.line)
+                           window_start=args.window_start, line=args.line, write_description=args.write_description)
     except (KeyError, OSError, TypeError, ValueError) as error:
         print(f"N02 地图生成失败：{error}", file=sys.stderr)
         return 1

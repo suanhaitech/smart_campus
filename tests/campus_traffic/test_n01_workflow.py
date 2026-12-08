@@ -113,6 +113,7 @@ class N01WorkflowTest(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, error):
                         node.run(storage=storage, snapshot_manifest=snapshot, **{parameter: value})
             self.assertFalse((storage / "campus-map.png").exists())
+            self.assertFalse((storage / "description.json").exists())
 
     @unittest.skipUnless(os.getenv("N01_TEST_CONFIG"), "真实算例需要 N01_TEST_CONFIG")
     def test_platform_storage_baseline(self):
@@ -140,8 +141,10 @@ class N01WorkflowTest(unittest.TestCase):
             graph = cgraph.load_graph(read_json(MAP_GRAPH))
             result = graph.lambdify()(**inputs, storage=str(folder))
         image = folder / "campus-map.png"
+        description = folder / "description.json"
         self.assertEqual(Path(result), image)
         self.assertEqual(list(folder.rglob("*.png")), [image])
+        self.assertEqual(read_json(description), {"type": "campus-map"})
         completed, = (folder / "campus_traffic/runs/application/completed").iterdir()
         manifest = read_json(completed / "manifest.json")
         self.assertEqual(manifest["run_id"], completed.name)
@@ -212,6 +215,8 @@ class N01WorkflowTest(unittest.TestCase):
             shutil.copytree(snapshot.parent, corrupt)
             (corrupt / "xiaobai-routes.geojson").write_text("{}", encoding="utf-8")
             previous_image = image.read_bytes()
+            previous_description = description.read_bytes()
             with self.assertRaisesRegex(RuntimeError, "快照文件缺失、越界或哈希不符"):
                 node.run(storage=folder, snapshot_manifest=corrupt / "snapshot.json")
             self.assertEqual(image.read_bytes(), previous_image)
+            self.assertEqual(description.read_bytes(), previous_description)

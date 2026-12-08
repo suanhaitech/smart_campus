@@ -72,7 +72,7 @@ class MapVisualization(ExeNodeType):
         process = subprocess.run(
             [sys.executable, "-m", "campus_traffic.visualization.render_map_preview", str(manifest.parent),
              str(destination), "--week", str(week), "--day-of-week", str(day_of_week),
-             "--window-start", str(window_start), "--line", str(line)],
+             "--window-start", str(window_start), "--line", str(line), "--write-description"],
             cwd=source, env={**os.environ, "PYTHONPATH": str(source), "PYTHONUTF8": "1"},
             stderr=subprocess.PIPE, text=True, encoding="utf-8",
         )
