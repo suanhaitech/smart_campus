@@ -160,14 +160,14 @@ class N01WorkflowTest(unittest.TestCase):
             folder = evidence / "task"
             folder.mkdir(parents=True)
         # The workflow host may expose a different package with the same name.
-        foreign_package = folder / "campus_traffic"
+        foreign_imports = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="campus-import-")))
+        foreign_package = foreign_imports / "campus_traffic"
         foreign_package.mkdir()
         (foreign_package / "__init__.py").write_text(
             'raise RuntimeError("Foreign campus_traffic was imported")', encoding="utf-8"
         )
-        preexisting = set(path for path in folder.rglob("*") if path.is_file())
         with patch.dict(os.environ, {
-            "PYTHONPATH": str(folder),
+            "PYTHONPATH": str(foreign_imports),
             "CAMPUS_TRAFFIC_OUTPUT_ROOT": "",
             "CAMPUS_TRAFFIC_MAP_DATA_DIR": "",
         }):
@@ -178,11 +178,12 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(Path(result), image)
         self.assertEqual(list(folder.rglob("*.png")), [image])
         self.assertEqual(read_json(description), {"type": "campus-map"})
-        completed, = (folder / "campus_traffic/runs/completed").iterdir()
+        self.assertEqual({path.name for path in folder.iterdir()}, {"runs", "campus-map.png", "description.json"})
+        completed, = (folder / "runs/completed").iterdir()
         snapshot = completed / "visualization/snapshot.json"
         self.assertEqual(read_json(snapshot)["source_run_id"], completed.name)
         self.assertEqual(
-            {path for path in folder.rglob("*") if path.is_file()} - preexisting,
+            {path for path in folder.rglob("*") if path.is_file()},
             {image, description, *(snapshot.parent / name for name in SNAPSHOT_FILES)},
         )
         baseline = ROOT / "runs/application/completed/20261119T032333Z-6ef2be0b-9f6f7d96"

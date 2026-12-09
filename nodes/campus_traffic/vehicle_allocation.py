@@ -95,7 +95,7 @@ class VehicleAllocation(ExeNodeType):
             output_root = Path(os.environ.get("CAMPUS_TRAFFIC_OUTPUT_ROOT") or ROOT / "runs").resolve()
             map_data = map_data or DATA
         else:
-            output_root = task_dir / "campus_traffic" / "runs"
+            output_root = task_dir / "runs"
         map_data_dir = Path(map_data).resolve() if map_data else None
         if map_data_dir is not None:
             if task_dir is not None and map_data_dir.is_relative_to(task_dir):
