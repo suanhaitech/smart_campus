@@ -9,9 +9,9 @@ from campus_traffic.workflows.run_lifecycle import run_application
 from campus_traffic.workflows.visualization_run_config import load_application_config
 
 
-def main(config_file, data_dir, result_file):
+def main(config_file, data_dir, result_file, *, task_storage=None):
     try:
-        run = run_application(load_application_config(config_file))
+        run = run_application(load_application_config(config_file), task_storage=task_storage)
     except Exception as error:
         print(f"N01 计算失败：{error}", file=sys.stderr)
         return 1
@@ -21,7 +21,7 @@ def main(config_file, data_dir, result_file):
         except Exception as error:
             print(f"N01 发布失败，运行 {run.run_id} 已完成于 {run.run_dir}：{error}", file=sys.stderr)
             return 1
-    result_file.write_text(json.dumps({"run_id": run.run_id, "run_dir": str(run.run_dir)}), encoding="utf-8")
+    result_file.write_text(json.dumps({"run_id": run.run_id, "snapshot_dir": str(run.snapshot_dir)}), encoding="utf-8")
     return 0
 
 
@@ -30,5 +30,7 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("map_data")
     parser.add_argument("result", type=Path)
+    parser.add_argument("--task-storage", type=Path)
     args = parser.parse_args()
-    raise SystemExit(main(args.config, Path(args.map_data) if args.map_data else None, args.result))
+    raise SystemExit(main(args.config, Path(args.map_data) if args.map_data else None, args.result,
+                          task_storage=args.task_storage))

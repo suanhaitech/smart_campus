@@ -95,6 +95,7 @@ class VehicleAllocation(ExeNodeType):
             output_root = Path(os.environ.get("CAMPUS_TRAFFIC_OUTPUT_ROOT") or ROOT / "runs").resolve()
             map_data = map_data or DATA
         else:
+            # Keep task-local workbook inputs outside the config's reserved output subtree.
             output_root = task_dir / "runs"
         map_data_dir = Path(map_data).resolve() if map_data else None
         if map_data_dir is not None:
@@ -118,7 +119,8 @@ class VehicleAllocation(ExeNodeType):
             environment = {**os.environ, "PYTHONPATH": str(source_root), "PYTHONUTF8": "1"}
             process = subprocess.run(
                 [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
-                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file)],
+                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file),
+                 *(["--task-storage", str(task_dir)] if task_dir is not None else [])],
                 cwd=source_root, env=environment, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
             )
@@ -128,8 +130,7 @@ class VehicleAllocation(ExeNodeType):
         run_id = run["run_id"]
         url = urlunsplit(base._replace(query=urlencode({"run": run_id}))) if map_data_dir is not None else None
         result = {"run_id": run_id, "map_url": url}
-        run_dir = Path(run["run_dir"])
+        snapshot_dir = Path(run["snapshot_dir"])
         if task_dir is not None:
-            completed = run_dir.relative_to(task_dir)
-            result["snapshot_dir"] = (completed / "visualization").as_posix()
-        return {"result": result, "snapshot_manifest": str(run_dir / "visualization/snapshot.json")}
+            result["snapshot_dir"] = snapshot_dir.relative_to(task_dir).as_posix()
+        return {"result": result, "snapshot_manifest": str(snapshot_dir / "snapshot.json")}

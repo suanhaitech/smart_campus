@@ -20,7 +20,7 @@ def main(argv=None):
         print(f"运行失败：{error}", file=sys.stderr)
         return 1
     print(f"运行完成：{result.run_id}")
-    print(f"地图快照：{result.run_dir / 'visualization' / 'snapshot.json'}")
+    print(f"地图快照：{result.snapshot_dir / 'snapshot.json'}")
     return 0
 
 

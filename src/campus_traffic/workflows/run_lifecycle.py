@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 import uuid
 
-from campus_traffic.file_io import filesystem_path, sha256_file
+from campus_traffic.file_io import atomic_files, filesystem_path, sha256_file
 from campus_traffic.visualization.read_visualization_inputs import SNAPSHOT_FILES, read_json
 from campus_traffic.visualization.validate_snapshot import validate_snapshot
 from .build_stage_plan import build_application_stage_plan
@@ -29,6 +29,7 @@ class PipelineRunError(RuntimeError):
 class RunResult:
     run_id: str
     run_dir: Path
+    snapshot_dir: Path
 
 
 def _check_environment():
@@ -59,7 +60,18 @@ def _publish_run_snapshot(source: Path, completed: Path):
         os.rename(filesystem_path(staged_run), filesystem_path(completed))
 
 
-def run_application(config) -> RunResult:
+def _publish_task_snapshot(source: Path, storage: Path):
+    # SNAPSHOT_FILES ends with the manifest, which is published after its data files.
+    destinations = tuple(storage / name for name in SNAPSHOT_FILES)
+    for path in destinations:
+        if filesystem_path(path).is_dir():
+            raise IsADirectoryError(f'快照文件位置已被目录占用：{path}')
+    with atomic_files(destinations) as temporary:
+        for name, path in zip(SNAPSHOT_FILES, temporary, strict=True):
+            shutil.copyfile(filesystem_path(source / name), filesystem_path(path))
+
+
+def run_application(config, *, task_storage: Path | None = None) -> RunResult:
     _check_environment()
     inputs = config.snapshot()['inputs']
     input_hashes = {name: sha256_file(Path(path)) for name, path in inputs.items()}
@@ -70,6 +82,9 @@ def run_application(config) -> RunResult:
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     run_id = f'{timestamp}-{digest[:8]}-{uuid.uuid4().hex[:8]}'
     completed = config.output_root / 'completed' / run_id
+    snapshot_dir = completed / 'visualization'
+    if task_storage is not None:
+        completed = snapshot_dir = task_storage
     environment = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 
     with TemporaryDirectory(prefix='campus-run-') as workspace:
@@ -92,7 +107,10 @@ def run_application(config) -> RunResult:
                     if sha256_file(staging / record['path']) != record['sha256']:
                         raise ValueError(f'验收期间产物发生变化：{record["path"]}')
             current = 'publish_snapshot'
-            _publish_run_snapshot(staging / 'visualization', completed)
+            if task_storage is None:
+                _publish_run_snapshot(staging / 'visualization', completed)
+            else:
+                _publish_task_snapshot(staging / 'visualization', task_storage)
         except Exception as error:
             message = f'阶段 {current} 失败：{error}'
             if isinstance(error, StageExecutionError) and filesystem_path(log_path).is_file():
@@ -100,4 +118,4 @@ def run_application(config) -> RunResult:
                     message += '\n' + ''.join(deque(log, maxlen=30)).rstrip()
             raise PipelineRunError(message) from error
 
-    return RunResult(run_id, completed)
+    return RunResult(run_id, completed, snapshot_dir)

@@ -36,7 +36,7 @@
 | 输出标题 | 端口名 | 类型 | 结果及用途 |
 | --- | --- | --- | --- |
 | 分时线路车辆配置结果 | `result` | `dict` | 本次完成运行的标识、可选地图网页链接，以及连接任务目录时可用的结果相对路径 |
-| 校园交通快照清单 | `snapshot_manifest` | `file` | 本次完成运行的 `visualization/snapshot.json` 绝对路径，连接到 N02 的同名属性。清单及其同目录展示文件共同构成快照 |
+| 校园交通快照清单 | `snapshot_manifest` | `file` | 本次生成的 `snapshot.json` 绝对路径，连接到 N02 的同名属性。天工任务中的文件位置为 `<storage>/snapshot.json` |
 
 `result` 的字段如下。
 
@@ -44,6 +44,6 @@
 | --- | --- | --- |
 | `run_id` | 字符串 | 始终包含，标识本次完成的应用运行 |
 | `map_url` | 字符串或 `null` | 始终包含。启用网页快照发布时为带 `run` 参数的链接。平台已传入 `storage` 且未设网页发布目录时为 `null` |
-| `snapshot_dir` | 字符串 | 传入 `storage` 时包含，保存本次运行的 `visualization/` 相对于任务目录的路径 |
+| `snapshot_dir` | 字符串 | 传入 `storage` 时包含，值为 `.`，表示快照位于任务目录根部 |
 
 从 `3.0.0` 起，分时配车结果从快照中的 `v6-scheduling.json` 获取，原 `result.schedule_csv` 字段已移除。运行目录与发布配置见[节点接入说明](../../../nodes/campus_traffic/README.md)。

@@ -14,11 +14,12 @@ import numpy as np
 import pandas as pd
 from matplotlib.image import imread
 
+from campus_traffic import file_io
 from campus_traffic.file_io import sha256_file
 from campus_traffic.visualization.publish_snapshot import check_active_snapshot, publish_snapshot
 from campus_traffic.visualization.read_visualization_inputs import SNAPSHOT_FILES
 from campus_traffic.workflows.execute_stage import Stage
-from campus_traffic.workflows.run_lifecycle import PipelineRunError, _publish_run_snapshot, run_application
+from campus_traffic.workflows.run_lifecycle import PipelineRunError, _publish_task_snapshot, run_application
 from nodes.campus_traffic import catalog
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -166,26 +167,49 @@ class N01WorkflowTest(unittest.TestCase):
         (foreign_package / "__init__.py").write_text(
             'raise RuntimeError("Foreign campus_traffic was imported")', encoding="utf-8"
         )
+        backend = folder / "cax_backend_task"
+        backend.mkdir()
+        backend_log = backend / "executor.log"
+        backend_log.write_text("platform log", encoding="utf-8")
+        route_input = backend / "route_table.xlsx"
+        shutil.copyfile(inputs["route_table"], route_input)
+        inputs["route_table"] = str(route_input)
+        route_hash = sha256_file(route_input)
+        document = read_json(MAP_GRAPH)
+        document["graph"]["exposes"] = {
+            "__type__": "DictExpr",
+            "exprs": {
+                "image": document["graph"]["exposes"],
+                "allocation": {"__type__": "VariableGetItemExpr", "target": 1,
+                               "index": {"__type__": "ConstExpr", "value": "result"}},
+            },
+        }
+        automatic_web_folder = self.enterContext(tempfile.TemporaryDirectory(prefix="campus-task-web-"))
         with patch.dict(os.environ, {
             "PYTHONPATH": str(foreign_imports),
             "CAMPUS_TRAFFIC_OUTPUT_ROOT": "",
-            "CAMPUS_TRAFFIC_MAP_DATA_DIR": "",
+            "CAMPUS_TRAFFIC_MAP_DATA_DIR": automatic_web_folder,
         }):
-            graph = cgraph.load_graph(read_json(MAP_GRAPH))
+            graph = cgraph.load_graph(document)
             result = graph.lambdify()(**inputs, storage=str(folder))
         image = folder / "campus-map.png"
         description = folder / "description.json"
-        self.assertEqual(Path(result), image)
+        self.assertEqual(Path(result["image"]), image)
         self.assertEqual(list(folder.rglob("*.png")), [image])
         self.assertEqual(read_json(description), {"type": "campus-map"})
-        self.assertEqual({path.name for path in folder.iterdir()}, {"runs", "campus-map.png", "description.json"})
-        completed, = (folder / "runs/completed").iterdir()
-        snapshot = completed / "visualization/snapshot.json"
-        self.assertEqual(read_json(snapshot)["source_run_id"], completed.name)
+        snapshot = folder / "snapshot.json"
+        run_id = read_json(snapshot)["source_run_id"]
+        self.assertEqual(result["allocation"]["snapshot_dir"], ".")
+        self.assertEqual(result["allocation"]["run_id"], run_id)
+        self.assertTrue(result["allocation"]["map_url"].endswith(f"?run={run_id}"))
+        self.assertEqual(check_active_snapshot(automatic_web_folder)["events"], 720)
         self.assertEqual(
             {path for path in folder.rglob("*") if path.is_file()},
-            {image, description, *(snapshot.parent / name for name in SNAPSHOT_FILES)},
+            {image, description, backend_log, route_input, *(folder / name for name in SNAPSHOT_FILES)},
         )
+        self.assertEqual({path.name for path in folder.iterdir() if path.is_dir()}, {backend.name})
+        self.assertEqual(backend_log.read_text(encoding="utf-8"), "platform log")
+        self.assertEqual(sha256_file(route_input), route_hash)
         baseline = ROOT / "runs/application/completed/20261119T032333Z-6ef2be0b-9f6f7d96"
         baseline_dir = Path(os.environ.get("N01_TEST_BASELINE_DIR", baseline))
         events = read_json(snapshot.parent / "v6-scheduling.json")["events"]
@@ -194,9 +218,9 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(events, baseline_events)
 
         with tempfile.TemporaryDirectory(prefix="campus-web-test-") as web_folder:
-            for run in (baseline_dir, completed):
+            for run, expected_id in ((baseline_dir, baseline_dir.name), (folder, run_id)):
                 publication = publish_snapshot(run, web_folder)
-                self.assertEqual(read_json(publication.manifest_path)["source_run_id"], run.name)
+                self.assertEqual(read_json(publication.manifest_path)["source_run_id"], expected_id)
                 self.assertEqual(check_active_snapshot(web_folder)["events"], 720)
                 published = publication.snapshot_dir / "map-data-manifest.json"
                 self.assertEqual(read_json(published), read_json(publication.manifest_path))
@@ -245,15 +269,30 @@ class N01WorkflowTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="n02-corrupt-", dir=ROOT) as scratch:
             corrupt = Path(scratch) / "snapshot"
-            shutil.copytree(snapshot.parent, corrupt)
+            corrupt.mkdir()
+            for name in SNAPSHOT_FILES:
+                shutil.copyfile(folder / name, corrupt / name)
             (corrupt / "xiaobai-routes.geojson").write_text("{}", encoding="utf-8")
-            failed = completed.with_name("invalid-run")
-            with self.assertRaisesRegex(ValueError, "快照文件缺失、越界或哈希不符"):
-                _publish_run_snapshot(corrupt, failed)
-            self.assertEqual(list(completed.parent.iterdir()), [completed])
             previous_image = image.read_bytes()
             previous_description = description.read_bytes()
             with self.assertRaisesRegex(RuntimeError, "快照文件缺失、越界或哈希不符"):
                 node.run(storage=folder, snapshot_manifest=corrupt / "snapshot.json")
             self.assertEqual(image.read_bytes(), previous_image)
             self.assertEqual(description.read_bytes(), previous_description)
+
+        previous_hashes = {name: sha256_file(folder / name) for name in SNAPSHOT_FILES}
+        replace = file_io._replace_file
+        failed = False
+
+        def fail_publication_once(source, target):
+            nonlocal failed
+            if target == snapshot and not failed:
+                failed = True
+                raise OSError("test commit failure")
+            replace(source, target)
+
+        with patch.object(file_io, "_replace_file", side_effect=fail_publication_once):
+            with self.assertRaisesRegex(OSError, "test commit failure"):
+                _publish_task_snapshot(baseline_dir / "visualization", folder)
+        self.assertEqual({name: sha256_file(folder / name) for name in SNAPSHOT_FILES}, previous_hashes)
+        self.assertFalse(list(folder.glob(".tmp-*")))

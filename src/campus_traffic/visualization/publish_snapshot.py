@@ -20,7 +20,7 @@ class PublicationResult:
 def publish_snapshot(completed_run, data_dir):
     run = Path(completed_run).resolve()
     data_dir = Path(data_dir).resolve()
-    source = run / "visualization"
+    source = run if filesystem_path(run / "snapshot.json").is_file() else run / "visualization"
     validate_snapshot(source)
     snapshot = read_json(source / "snapshot.json")
     identifier = snapshot.get("source_run_id")
