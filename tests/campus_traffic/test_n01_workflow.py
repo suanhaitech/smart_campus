@@ -2,9 +2,11 @@
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import cgraph
@@ -12,6 +14,11 @@ import numpy as np
 import pandas as pd
 from matplotlib.image import imread
 
+from campus_traffic.file_io import sha256_file
+from campus_traffic.visualization.publish_snapshot import check_active_snapshot, publish_snapshot
+from campus_traffic.visualization.read_visualization_inputs import SNAPSHOT_FILES
+from campus_traffic.workflows.execute_stage import Stage
+from campus_traffic.workflows.run_lifecycle import PipelineRunError, _publish_run_snapshot, run_application
 from nodes.campus_traffic import catalog
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,7 +48,7 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertIsInstance(node, dict)
         self.assertEqual(node, json.loads(json.dumps(catalog.get_type(NODE).manifest_dict())))
         self.assertEqual(node["id"], NODE)
-        self.assertEqual(node["version"], "2.0.0")
+        self.assertEqual(node["version"], "3.0.0")
         self.assertEqual(node["meta"]["category"], "optimization.result")
         self.assertEqual(read_json(GRAPH)["nodes"][0]["source"], NODE)
         self.assertEqual(node["meta"]["source"], NODE)
@@ -63,6 +70,7 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(result["semantic_type"], "time_window_vehicle_allocation_result")
         for field in ("run_id", "map_url"):
             self.assertIn(field, result["description"])
+        self.assertNotIn("schedule_csv", result["description"])
         map_node = read_json(ROOT / "nodes/campus_traffic/map_visualization.json")
         self.assertEqual(map_node, json.loads(json.dumps(catalog.get_type(MAP_NODE).manifest_dict())))
         self.assertEqual(map_node["version"], "1.0.0")
@@ -115,6 +123,30 @@ class N01WorkflowTest(unittest.TestCase):
             self.assertFalse((storage / "campus-map.png").exists())
             self.assertFalse((storage / "description.json").exists())
 
+    def test_failed_application_cleans_workspace_and_reports_stage(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            workbook = root / "input.xlsx"
+            workbook.write_bytes(b"test input")
+            config = SimpleNamespace(
+                output_root=root / "results",
+                source_hashes={workbook: sha256_file(workbook)},
+                snapshot=lambda: {"inputs": {"course_schedule": str(workbook)}},
+            )
+            workdirs = []
+
+            def failing_stage(config, workdir, *, include_convergence_plot):
+                workdirs.append(workdir)
+                command = (sys.executable, "-c", "raise SystemExit('test failure marker')")
+                return (Stage("course_data", command, workdir, (), ()),)
+
+            with patch("campus_traffic.workflows.run_lifecycle.build_application_stage_plan", failing_stage):
+                with self.assertRaisesRegex(PipelineRunError, r"(?s)course_data.*test failure marker"):
+                    run_application(config)
+            self.assertEqual(len(workdirs), 1)
+            self.assertFalse(workdirs[0].parent.exists())
+            self.assertFalse(config.output_root.exists())
+
     @unittest.skipUnless(os.getenv("N01_TEST_CONFIG"), "真实算例需要 N01_TEST_CONFIG")
     def test_platform_storage_baseline(self):
         config = Path(os.environ["N01_TEST_CONFIG"]).resolve()
@@ -133,6 +165,7 @@ class N01WorkflowTest(unittest.TestCase):
         (foreign_package / "__init__.py").write_text(
             'raise RuntimeError("Foreign campus_traffic was imported")', encoding="utf-8"
         )
+        preexisting = set(path for path in folder.rglob("*") if path.is_file())
         with patch.dict(os.environ, {
             "PYTHONPATH": str(folder),
             "CAMPUS_TRAFFIC_OUTPUT_ROOT": "",
@@ -145,29 +178,28 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(Path(result), image)
         self.assertEqual(list(folder.rglob("*.png")), [image])
         self.assertEqual(read_json(description), {"type": "campus-map"})
-        completed, = (folder / "campus_traffic/runs/application/completed").iterdir()
-        manifest = read_json(completed / "manifest.json")
-        self.assertEqual(manifest["run_id"], completed.name)
-        schedule_outputs = next(stage["outputs"] for stage in manifest["stages"] if stage["name"] == "v6_schedule")
-        self.assertIn("scheduling/v6/convergence.csv", {record["path"] for record in schedule_outputs})
-        self.assertTrue((completed / "scheduling/v6/convergence.csv").is_file())
+        completed, = (folder / "campus_traffic/runs/completed").iterdir()
         snapshot = completed / "visualization/snapshot.json"
         self.assertEqual(read_json(snapshot)["source_run_id"], completed.name)
-        schedule = Path("scheduling/v6/time_window_schedule_v6.csv")
-        keys = ["week", "day_of_week", "window_start", "window_end"]
-        columns = [f"v6_ga_line_{i}_vehicles" for i in (1, 2, 3)]
-        columns += ["v6_ga_active_vehicles", "v6_ga_idle_vehicles"]
+        self.assertEqual(
+            {path for path in folder.rglob("*") if path.is_file()} - preexisting,
+            {image, description, *(snapshot.parent / name for name in SNAPSHOT_FILES)},
+        )
         baseline = ROOT / "runs/application/completed/20261119T032333Z-6ef2be0b-9f6f7d96"
         baseline_dir = Path(os.environ.get("N01_TEST_BASELINE_DIR", baseline))
-
-        actual_table = pd.read_csv(completed / schedule)
-        actual = actual_table.set_index(keys, verify_integrity=True)[columns].sort_index()
-        self.assertEqual(len(actual), 720)
-        baseline_table = pd.read_csv(baseline_dir / schedule)
-        expected = baseline_table.set_index(keys, verify_integrity=True)[columns].sort_index()
-        pd.testing.assert_frame_equal(actual, expected, check_exact=True)
-
         events = read_json(snapshot.parent / "v6-scheduling.json")["events"]
+        baseline_events = read_json(baseline_dir / "visualization/v6-scheduling.json")["events"]
+        self.assertEqual(len(events), 720)
+        self.assertEqual(events, baseline_events)
+
+        with tempfile.TemporaryDirectory(prefix="campus-web-test-") as web_folder:
+            for run in (baseline_dir, completed):
+                publication = publish_snapshot(run, web_folder)
+                self.assertEqual(read_json(publication.manifest_path)["source_run_id"], run.name)
+                self.assertEqual(check_active_snapshot(web_folder)["events"], 720)
+                published = publication.snapshot_dir / "map-data-manifest.json"
+                self.assertEqual(read_json(published), read_json(publication.manifest_path))
+
         self.assertEqual([row["vehicles"] for row in events["1|1|07:30"]["lines"]], [8, 5, 5])
         self.assertEqual([row["vehicles"] for row in events["1|1|09:40"]["lines"]], [11, 7, 6])
         self.assertEqual(
@@ -214,6 +246,10 @@ class N01WorkflowTest(unittest.TestCase):
             corrupt = Path(scratch) / "snapshot"
             shutil.copytree(snapshot.parent, corrupt)
             (corrupt / "xiaobai-routes.geojson").write_text("{}", encoding="utf-8")
+            failed = completed.with_name("invalid-run")
+            with self.assertRaisesRegex(ValueError, "快照文件缺失、越界或哈希不符"):
+                _publish_run_snapshot(corrupt, failed)
+            self.assertEqual(list(completed.parent.iterdir()), [completed])
             previous_image = image.read_bytes()
             previous_description = description.read_bytes()
             with self.assertRaisesRegex(RuntimeError, "快照文件缺失、越界或哈希不符"):

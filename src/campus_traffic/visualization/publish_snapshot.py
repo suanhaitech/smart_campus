@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import os
+import re
 import shutil
 import tempfile
 from campus_traffic.file_io import atomic_path, filesystem_path, sha256_file, write_json
@@ -19,31 +20,14 @@ class PublicationResult:
 def publish_snapshot(completed_run, data_dir):
     run = Path(completed_run).resolve()
     data_dir = Path(data_dir).resolve()
-    manifest = read_json(run / "manifest.json")
-    if manifest.get("status") != "complete" or manifest.get("pipeline_kind") not in (
-        "visualization",
-        "application",
-    ):
-        raise ValueError("只允许发布完成态可视化或应用运行")
-    kind = manifest["pipeline_kind"]
-    if manifest.get(kind + "_contract_version") != 2:
-        raise ValueError("运行契约版本非法")
-    identifier = manifest["run_id"]
-    import re
-
+    source = run / "visualization"
+    validate_snapshot(source)
+    snapshot = read_json(source / "snapshot.json")
+    identifier = snapshot.get("source_run_id")
     if not isinstance(identifier, str) or not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9_-]{0,100}", identifier
     ):
         raise ValueError("运行标识非法")
-    source = run / "visualization"
-    validate_snapshot(source)
-    inventory = {r["path"]: r["sha256"] for r in manifest["outputs"]}
-    for name in SNAPSHOT_FILES:
-        if inventory.get("visualization/" + name) != sha256_file(source / name):
-            raise ValueError("快照与完成态运行清单不符")
-    for name, path in manifest["config"]["inputs"].items():
-        if sha256_file(Path(path)) != manifest["inputs"][name]["sha256"]:
-            raise ValueError("运行来源已变化")
     if data_dir == run or data_dir.is_relative_to(run) or run.is_relative_to(data_dir):
         raise ValueError("发布目录不能覆盖来源运行")
     snapshots = data_dir / "snapshots"
@@ -68,11 +52,9 @@ def publish_snapshot(completed_run, data_dir):
         finally:
             if filesystem_path(temporary).exists():
                 shutil.rmtree(filesystem_path(temporary))
-    snapshot = read_json(source / "snapshot.json")
     descriptor = {
         "schema_version": 1,
         "source_run_id": identifier,
-        "source_manifest_sha256": sha256_file(run / "manifest.json"),
         "scenario_id": snapshot["scenario_id"],
         "artifacts": [
             {

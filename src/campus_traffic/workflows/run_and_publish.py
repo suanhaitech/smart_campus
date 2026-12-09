@@ -9,10 +9,9 @@ from campus_traffic.workflows.run_lifecycle import run_application
 from campus_traffic.workflows.visualization_run_config import load_application_config
 
 
-def main(config_file, data_dir, result_file, *, include_convergence_plot=True):
+def main(config_file, data_dir, result_file):
     try:
-        run = run_application(load_application_config(config_file),
-                              include_convergence_plot=include_convergence_plot)
+        run = run_application(load_application_config(config_file))
     except Exception as error:
         print(f"N01 计算失败：{error}", file=sys.stderr)
         return 1
@@ -31,7 +30,5 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("map_data")
     parser.add_argument("result", type=Path)
-    parser.add_argument("--no-convergence-plot", action="store_true")
     args = parser.parse_args()
-    raise SystemExit(main(args.config, Path(args.map_data) if args.map_data else None, args.result,
-                          include_convergence_plot=not args.no_convergence_plot))
+    raise SystemExit(main(args.config, Path(args.map_data) if args.map_data else None, args.result))

@@ -56,7 +56,7 @@ def execute_stage(stage: Stage, log_path: Path, environment: dict[str, str]) -> 
             result = subprocess.run(stage.command, cwd=process_cwd, env=environment, stdout=log, stderr=subprocess.STDOUT, check=False)
         record['returncode'] = result.returncode
         if result.returncode:
-            raise RuntimeError(f'阶段 {stage.name} 失败，退出码 {result.returncode}，详见 {log_path}')
+            raise RuntimeError(f'阶段 {stage.name} 失败，退出码 {result.returncode}')
         missing = [str(p) for p in stage.outputs if not filesystem_path(p).is_file()]
         if missing:
             raise ValueError(f'阶段未生成必需产物：{missing}')

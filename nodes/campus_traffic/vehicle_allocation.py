@@ -21,7 +21,7 @@ def workbook(name, title, contents, reason):
 
 class VehicleAllocation(ExeNodeType):
     id = "campus_traffic.vehicle_allocation"
-    version = "2.0.0"
+    version = "3.0.0"
     display_name = "校园交通分析与车辆配置"
     category = "optimization.result"
     description = (
@@ -58,7 +58,7 @@ class VehicleAllocation(ExeNodeType):
         DataPort(
             name="result", display_name="分时线路车辆配置结果", dtype="dict",
             semantic_type="time_window_vehicle_allocation_result",
-            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 schedule_csv 和 snapshot_dir。",
+            description="run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回快照目录的相对路径 snapshot_dir。",
         ),
         DataPort(
             name="snapshot_manifest", display_name="校园交通快照清单", dtype="file",
@@ -98,6 +98,8 @@ class VehicleAllocation(ExeNodeType):
             output_root = task_dir / "campus_traffic" / "runs"
         map_data_dir = Path(map_data).resolve() if map_data else None
         if map_data_dir is not None:
+            if task_dir is not None and map_data_dir.is_relative_to(task_dir):
+                raise ValueError("独立网页的发布目录必须位于任务结果目录之外")
             base = urlsplit(os.environ.get("CAMPUS_TRAFFIC_MAP_URL", "http://127.0.0.1:5173/"))
             if base.scheme not in ("http", "https") or not base.netloc or base.query or base.fragment:
                 raise ValueError("地图地址需要完整的 HTTP(S) 页面地址，不含查询或片段")
@@ -116,8 +118,7 @@ class VehicleAllocation(ExeNodeType):
             environment = {**os.environ, "PYTHONPATH": str(source_root), "PYTHONUTF8": "1"}
             process = subprocess.run(
                 [sys.executable, "-m", "campus_traffic.workflows.run_and_publish",
-                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file),
-                 *(["--no-convergence-plot"] if task_dir is not None else [])],
+                 str(config_file), str(map_data_dir) if map_data_dir is not None else "", str(result_file)],
                 cwd=source_root, env=environment, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
             )
@@ -130,6 +131,5 @@ class VehicleAllocation(ExeNodeType):
         run_dir = Path(run["run_dir"])
         if task_dir is not None:
             completed = run_dir.relative_to(task_dir)
-            result["schedule_csv"] = (completed / "scheduling/v6/time_window_schedule_v6.csv").as_posix()
             result["snapshot_dir"] = (completed / "visualization").as_posix()
         return {"result": result, "snapshot_manifest": str(run_dir / "visualization/snapshot.json")}

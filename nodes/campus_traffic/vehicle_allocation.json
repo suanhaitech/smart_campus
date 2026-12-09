@@ -1,7 +1,7 @@
 {
   "id": "campus_traffic.vehicle_allocation",
   "factory": "Execute",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "kind": "execute",
   "meta": {
     "display_name": "校园交通分析与车辆配置",
@@ -170,7 +170,7 @@
       {
         "name": "result",
         "display_name": "分时线路车辆配置结果",
-        "description": "run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回相对路径 schedule_csv 和 snapshot_dir。",
+        "description": "run_id 标识运行。map_url 为地图链接或 null。接入任务结果目录时返回快照目录的相对路径 snapshot_dir。",
         "tags": [],
         "dtype": "dict",
         "default": null,

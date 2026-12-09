@@ -6,12 +6,12 @@
 
 根据七份校园工作簿，估计三条小白固定线路的乘车需求，计算全学期 720 个服务窗口的车辆配置。节点输出配车结果及本次运行的地图快照，供下游节点选择时段并渲染地图。
 
-节点使用当前 Python 解释器启动独立应用进程。空间、课表和住宿数据经清洗后，在 S2 情景下估计起讫需求。S2 的目标就餐参与比例为 40%。可由同一条有向线路直达的需求在候选线路间均分。V6 弹性配车以满编 30 辆时逐线逐窗口的直达未满足需求为上限，使用 FEALPy 遗传算法搜索运营车时较少的方案，并与精确解对照。每线至少投入 4 辆，合计至多 30 辆。18:50–19:00 的短间隔最多换线 2 辆。应用完成校验后归档结果和快照。 [应用执行入口](../../../src/campus_traffic/workflows/run_and_publish.py) · [V6 配车实现](../../../src/campus_traffic/scheduling/calculate_flexible_schedule.py)
+节点使用当前 Python 解释器启动独立应用进程。空间、课表和住宿数据经清洗后，在 S2 情景下估计起讫需求。S2 的目标就餐参与比例为 40%。可由同一条有向线路直达的需求在候选线路间均分。V6 弹性配车以满编 30 辆时逐线逐窗口的直达未满足需求为上限，使用 FEALPy 遗传算法搜索运营车时较少的方案，并与精确解对照。每线至少投入 4 辆，合计至多 30 辆。18:50–19:00 的短间隔最多换线 2 辆。应用完成校验后只发布 8 个快照文件，计算中间文件随临时目录清理。 [应用执行入口](../../../src/campus_traffic/workflows/run_and_publish.py) · [V6 配车实现](../../../src/campus_traffic/scheduling/calculate_flexible_schedule.py)
 
 | 声明项 | 值 |
 | --- | --- |
 | 节点 ID | `campus_traffic.vehicle_allocation` |
-| 版本 | `2.0.0` |
+| 版本 | `3.0.0` |
 | 节点分类 | `optimization.result` |
 | 语义角色（`semantic_role`） | `solver` |
 | 物理域（`physics_domains`） | `general` |
@@ -44,7 +44,6 @@
 | --- | --- | --- |
 | `run_id` | 字符串 | 始终包含，标识本次完成的应用运行 |
 | `map_url` | 字符串或 `null` | 始终包含。启用网页快照发布时为带 `run` 参数的链接。平台已传入 `storage` 且未设网页发布目录时为 `null` |
-| `schedule_csv` | 字符串 | 传入 `storage` 时包含，保存分时配车 CSV 相对于任务目录的路径，文件在本次运行的 `scheduling/v6/` 下 |
 | `snapshot_dir` | 字符串 | 传入 `storage` 时包含，保存本次运行的 `visualization/` 相对于任务目录的路径 |
 
-N01 在任务目录下归档配车表和 `convergence.csv`。如需独立计算或发布交互网页，运行目录与发布配置见[节点接入说明](../../../nodes/campus_traffic/README.md)。
+从 `3.0.0` 起，分时配车结果从快照中的 `v6-scheduling.json` 获取，原 `result.schedule_csv` 字段已移除。运行目录与发布配置见[节点接入说明](../../../nodes/campus_traffic/README.md)。

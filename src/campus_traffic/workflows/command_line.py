@@ -18,8 +18,6 @@ def main(argv=None):
         return 2
     except (PipelineRunError, OSError, RuntimeError) as error:
         print(f"运行失败：{error}", file=sys.stderr)
-        if isinstance(error, PipelineRunError) and error.run_dir:
-            print(f"诊断目录：{error.run_dir}", file=sys.stderr)
         return 1
     print(f"运行完成：{result.run_id}")
     print(f"地图快照：{result.run_dir / 'visualization' / 'snapshot.json'}")
