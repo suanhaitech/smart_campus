@@ -17,9 +17,10 @@ from nodes.course_scheduling.course_data_load import CourseDataLoadNode
 from nodes.course_scheduling.course_file_read import CourseFileReadNode
 from nodes.course_scheduling.course_problem_build import CourseProblemBuildNode
 from nodes.course_scheduling.course_scheduling_algorithm import CourseSchedulingAlgorithmNode
+from nodes.course_scheduling.course_timetable_export import CourseTimetableExportNode
 
 
-def main():
+def main(storage=REPO_ROOT / "results"):
     data_dir = REPO_ROOT / "src" / "course_scheduling"
     read_node = CourseFileReadNode.construct()
     read_node.subs(
@@ -52,11 +53,19 @@ def main():
     )
     problem_node.link(algorithm_node)
 
+    export_node = CourseTimetableExportNode.construct()
+    export_node.subs(
+        scheduling=algorithm_node["scheduling"],
+        optimal_sol=algorithm_node["optimal_sol"],
+        storage=str(storage),
+    )
+    algorithm_node.link(export_node)
+
     graph = cgraph.graph(
         [read_node],
         outputs={
-            "optimal_sol": algorithm_node["optimal_sol"],
-            "optimal_val": algorithm_node["optimal_val"],
+            "timetable_file": export_node["timetable_file"],
+            "timetable_json": export_node["timetable_json"],
         },
     )
     run_graph = graph.lambdify()

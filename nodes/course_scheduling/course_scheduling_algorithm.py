@@ -9,7 +9,7 @@ class CourseSchedulingAlgorithmNode(ExeNodeType):
     id = "course_scheduling.CourseSchedulingAlgorithmNode"
     version = "1.0.0"
     display_name = "执行排课算法"
-    description = "根据排课模型参数执行优化，输出找到的最佳排课解及其适应度。"
+    description = "根据排课模型参数执行优化，输出最佳排课解、适应度和排课模型。"
     category = "optimization.algorithm"
     tags = ("optimization", "course scheduling", "metaheuristic")
 
@@ -57,6 +57,13 @@ class CourseSchedulingAlgorithmNode(ExeNodeType):
             semantic_type="float",
             description="最佳排课解对应的适应度值。",
         ),
+        DataPort(
+            name="scheduling",
+            display_name="排课模型",
+            dtype="any",
+            semantic_type="none",
+            description="供输出课表节点解码最优解和分配教室的 TimetableV3 对象。",
+        ),
     )
 
     extensions = {
@@ -97,6 +104,4 @@ class CourseSchedulingAlgorithmNode(ExeNodeType):
         optimizer = HybridCrossoverKangarooEscapeOpt(optimizer_options)
         optimizer.run()
 
-        scheduling.output_result(optimizer.gbest)
-
-        return optimizer.gbest, optimizer.gbest_f
+        return optimizer.gbest, optimizer.gbest_f, scheduling

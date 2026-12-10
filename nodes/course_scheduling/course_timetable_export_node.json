@@ -1,0 +1,130 @@
+{
+  "id": "course_scheduling.CourseTimetableExportNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "输出课表",
+    "description": "将最佳排课解导出为教师课表 Excel 和 JSON 文件。",
+    "category": "optimization.result",
+    "tags": [
+      "course scheduling",
+      "excel",
+      "json"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "scheduling",
+        "display_name": "排课模型",
+        "description": "执行排课算法节点输出的 TimetableV3 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要本次求解使用的排课模型。"
+        }
+      },
+      {
+        "name": "optimal_sol",
+        "display_name": "最优解",
+        "description": "执行排课算法节点输出的最佳排课解。",
+        "tags": [],
+        "dtype": "tensor",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "float",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要本次求解得到的最佳排课解。"
+        }
+      },
+      {
+        "name": "storage",
+        "display_name": "任务结果目录",
+        "description": "保存课表的目录。平台运行时连接开始节点的存储端口。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "task_output_directory",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要指定课表保存位置。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "timetable_file",
+        "display_name": "教师课表",
+        "description": "任务结果目录中 teacher_course_table.xlsx 的绝对路径。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "course_timetable_xlsx",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "timetable_json",
+        "display_name": "教师课表 JSON",
+        "description": "任务结果目录中 teacher_course_table.json 的绝对路径，供前端读取课表数据。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "course_timetable_json",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseTimetableExportNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": [
+      "sink"
+    ],
+    "physics_domains": [
+      "general"
+    ]
+  }
+}

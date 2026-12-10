@@ -1,6 +1,7 @@
 import os
 import re
 import time
+from pathlib import Path
 from openpyxl import load_workbook
 import pandas as pd
 from collections import defaultdict
@@ -685,17 +686,8 @@ class TimetableV3:
 
         return "；".join(room_parts)
     
-    def output_result(self, g_best, out_dir="./results"):
-        """
-        Display and optionally export the best timetable solution.
-
-        Parameters:
-            g_best (Tensor): Best decision vector found by optimizer.
-            out_dir (str): Directory where result files are written.
-
-        Output:
-            Excel files (course / teacher / class views)
-        """
+    def output_result(self, g_best, out_dir="./results", *, write_json=False):
+        """Export the teacher timetable as Excel and optionally as JSON."""
 
         day_u, start_slot_u = self._decode_time(g_best[None,:])
 
@@ -706,9 +698,9 @@ class TimetableV3:
 
         room = self._assign_rooms(day_s, slot_s)
 
-        self._export_course_table_excel(room, day_s, slot_s, out_dir)
-        self._export_teacher_table_excel(room, day_s, slot_s, out_dir)
-        self._export_class_table_excel(room, day_s, slot_s, out_dir)
+        # self._export_course_table_excel(room, day_s, slot_s, out_dir)
+        # self._export_class_table_excel(room, day_s, slot_s, out_dir)
+        return self._export_teacher_table_excel(room, day_s, slot_s, out_dir, write_json=write_json)
     
     def output_result_from_decoded(self, day_s, slot_s, out_dir="./results"):
         
@@ -973,7 +965,7 @@ class TimetableV3:
         
         return room_s
     
-    def _export_teacher_table_excel(self, room, day, slot, out_dir):
+    def _export_teacher_table_excel(self, room, day, slot, out_dir, *, write_json=False):
 
         os.makedirs(out_dir, exist_ok=True)
 
@@ -1025,14 +1017,24 @@ class TimetableV3:
             by=["teacher", "course"]
         )
 
-        path = os.path.join(
-            out_dir,
-            "teacher_course_table.xlsx"
-        )
+        excel_path = Path(out_dir) / "teacher_course_table.xlsx"
+        if write_json:
+            from src.campus_traffic.file_io import atomic_files
 
-        df.to_excel(path, index=False)
+            json_path = excel_path.with_suffix(".json")
+            for path in (excel_path, json_path):
+                if path.is_dir():
+                    raise IsADirectoryError(f"课表输出路径是目录：{path}")
 
-        print(f"教师课程表已保存到：{path}\n")
+            with atomic_files((excel_path, json_path)) as (excel_temp, json_temp):
+                df.to_excel(excel_temp, index=False)
+                df.to_json(json_temp, orient="records", force_ascii=False, indent=2)
+            print(f"教师课表 JSON 已保存到：{json_path}")
+        else:
+            df.to_excel(excel_path, index=False)
+
+        print(f"教师课程表已保存到：{excel_path}\n")
+        return str(excel_path)
 
     def _export_class_table_excel(self, room, day, slot, out_dir):
 
