@@ -17,6 +17,8 @@ def main(argv=None):
     p.add_argument("--data-dir", type=Path, required=True)
     p = commands.add_parser("check-active")
     p.add_argument("--data-dir", type=Path, required=True)
+    p = commands.add_parser("register-task-map", help="校验任务根目录快照并写入交互地图标识")
+    p.add_argument("--task-dir", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.mode == "prepare":
@@ -31,6 +33,12 @@ def main(argv=None):
             from .publish_snapshot import publish_snapshot
 
             print(publish_snapshot(args.run_dir, args.data_dir))
+        elif args.mode == "register-task-map":
+            from campus_traffic.file_io import write_json
+            from .validate_snapshot import validate_snapshot
+
+            validate_snapshot(args.task_dir)
+            write_json(args.task_dir / "description.json", {"type": "campus-map"})
         else:
             from .publish_snapshot import check_active_snapshot
 

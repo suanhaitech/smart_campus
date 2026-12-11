@@ -74,7 +74,7 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertNotIn("schedule_csv", result["description"])
         map_node = read_json(ROOT / "nodes/campus_traffic/map_visualization.json")
         self.assertEqual(map_node, json.loads(json.dumps(catalog.get_type(MAP_NODE).manifest_dict())))
-        self.assertEqual(map_node["version"], "1.0.0")
+        self.assertEqual(map_node["version"], "2.0.0")
         self.assertEqual(map_node["meta"]["category"], "result.visualization")
         self.assertEqual(map_node["extensions"]["semantic_role"], ["sink"])
         self.assertEqual(map_node["extensions"]["physics_domains"], ["general"])
@@ -90,8 +90,10 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(snapshot["name"], "snapshot_manifest")
         self.assertEqual(snapshot["dtype"], "file")
         self.assertEqual(snapshot["semantic_type"], map_node["meta"]["inputs"][0]["semantic_type"])
-        image, = map_node["meta"]["outputs"]
-        self.assertEqual((image["name"], image["dtype"]), ("map_image", "file"))
+        self.assertEqual([p["name"] for p in map_node["meta"]["inputs"]], ["snapshot_manifest", "storage"])
+        description, = map_node["meta"]["outputs"]
+        self.assertEqual((description["name"], description["dtype"], description["semantic_type"]),
+                         ("description_file", "file", "campus_map_description"))
 
     def test_required_inputs(self):
         ports = catalog.get_type(NODE).workbook_inputs
@@ -106,23 +108,29 @@ class N01WorkflowTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "任务结果目录无效"):
                 execute({**inputs, "storage": str(workbook)})
 
-    def test_invalid_map_parameters(self):
+    def test_n02_requires_its_own_root_snapshot(self):
         node = catalog.get_type(MAP_NODE)
         with tempfile.TemporaryDirectory() as folder:
-            storage = Path(folder)
-            snapshot = storage / "snapshot.json"
-            snapshot.write_text("{}", encoding="utf-8")
-            for parameter, value, error in (
-                ("week", 19, "教学周必须"),
-                ("day_of_week", 6, "星期必须"),
-                ("window_start", "12:00", "时段开始时间无效"),
-                ("line", "4", "线路必须"),
+            storage = Path(folder) / "task"
+            storage.mkdir()
+            for manifest in (
+                Path(folder) / "other-task" / "snapshot.json",
+                storage / "visualization" / "snapshot.json",
             ):
-                with self.subTest(parameter=parameter):
-                    with self.assertRaisesRegex(RuntimeError, error):
-                        node.run(storage=storage, snapshot_manifest=snapshot, **{parameter: value})
-            self.assertFalse((storage / "campus-map.png").exists())
-            self.assertFalse((storage / "description.json").exists())
+                manifest.parent.mkdir()
+                manifest.write_text("{}", encoding="utf-8")
+                with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, "任务根目录"):
+                    node.run(storage=storage, snapshot_manifest=manifest)
+            with self.assertRaisesRegex(ValueError, "缺少任务结果目录"):
+                node.run(snapshot_manifest="snapshot.json")
+            with self.assertRaisesRegex(ValueError, "缺少校园交通快照清单"):
+                node.run(storage=storage)
+            with self.assertRaisesRegex(ValueError, "校园交通快照清单无效"):
+                node.run(storage=storage, snapshot_manifest="snapshot.json")
+            (storage / "snapshot.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "快照清单版本或分配方式非法"):
+                node.run(storage=storage, snapshot_manifest="snapshot.json")
+            self.assertEqual({p.name for p in storage.iterdir()}, {"snapshot.json", "visualization"})
 
     def test_failed_application_cleans_workspace_and_reports_stage(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -179,7 +187,7 @@ class N01WorkflowTest(unittest.TestCase):
         document["graph"]["exposes"] = {
             "__type__": "DictExpr",
             "exprs": {
-                "image": document["graph"]["exposes"],
+                "description_file": document["graph"]["exposes"],
                 "allocation": {"__type__": "VariableGetItemExpr", "target": 1,
                                "index": {"__type__": "ConstExpr", "value": "result"}},
             },
@@ -192,10 +200,8 @@ class N01WorkflowTest(unittest.TestCase):
         }):
             graph = cgraph.load_graph(document)
             result = graph.lambdify()(**inputs, storage=str(folder))
-        image = folder / "campus-map.png"
         description = folder / "description.json"
-        self.assertEqual(Path(result["image"]), image)
-        self.assertEqual(list(folder.rglob("*.png")), [image])
+        self.assertEqual(Path(result["description_file"]), description)
         self.assertEqual(read_json(description), {"type": "campus-map"})
         snapshot = folder / "snapshot.json"
         run_id = read_json(snapshot)["source_run_id"]
@@ -205,7 +211,7 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(check_active_snapshot(automatic_web_folder)["events"], 720)
         self.assertEqual(
             {path for path in folder.rglob("*") if path.is_file()},
-            {image, description, backend_log, route_input, *(folder / name for name in SNAPSHOT_FILES)},
+            {description, backend_log, route_input, *(folder / name for name in SNAPSHOT_FILES)},
         )
         self.assertEqual({path.name for path in folder.iterdir() if path.is_dir()}, {backend.name})
         self.assertEqual(backend_log.read_text(encoding="utf-8"), "platform log")
@@ -227,11 +233,54 @@ class N01WorkflowTest(unittest.TestCase):
 
         self.assertEqual([row["vehicles"] for row in events["1|1|07:30"]["lines"]], [8, 5, 5])
         self.assertEqual([row["vehicles"] for row in events["1|1|09:40"]["lines"]], [11, 7, 6])
-        self.assertEqual(
-            [port.items for port in catalog.get_type(MAP_NODE).inputs if port.name == "window_start"],
-            [[row["start"] for row in read_json(snapshot.parent / "v6-scheduling.json")["metadata"]["windows"]]],
-        )
+        node = catalog.get_type(MAP_NODE)
+        previous_description = description.read_bytes()
+        self.assertEqual(node.run(storage=folder, snapshot_manifest="snapshot.json"),
+                         {"description_file": str(description)})
+        self.assertEqual(description.read_bytes(), previous_description)
+        self.assertFalse((folder / "campus-map.png").exists())
 
+        with tempfile.TemporaryDirectory(prefix="n02-corrupt-", dir=ROOT) as scratch:
+            damaged = Path(scratch)
+            for name in SNAPSHOT_FILES:
+                shutil.copyfile(folder / name, damaged / name)
+            route = damaged / "xiaobai-routes.geojson"
+            for missing in (False, True):
+                if missing:
+                    route.unlink()
+                else:
+                    route.write_text("{}", encoding="utf-8")
+                with self.subTest(missing=missing), self.assertRaisesRegex(RuntimeError, "快照文件缺失、越界或哈希不符"):
+                    node.run(storage=damaged, snapshot_manifest="snapshot.json")
+                self.assertFalse((damaged / "description.json").exists())
+            (damaged / "description.json").write_bytes(previous_description)
+            with self.assertRaisesRegex(RuntimeError, "快照文件缺失、越界或哈希不符"):
+                node.run(storage=damaged, snapshot_manifest="snapshot.json")
+            self.assertEqual((damaged / "description.json").read_bytes(), previous_description)
+
+        previous_hashes = {name: sha256_file(folder / name) for name in SNAPSHOT_FILES}
+        replace = file_io._replace_file
+        failed = False
+
+        def fail_publication_once(source, target):
+            nonlocal failed
+            if target == snapshot and not failed:
+                failed = True
+                raise OSError("test commit failure")
+            replace(source, target)
+
+        with patch.object(file_io, "_replace_file", side_effect=fail_publication_once):
+            with self.assertRaisesRegex(OSError, "test commit failure"):
+                _publish_task_snapshot(baseline_dir / "visualization", folder)
+        self.assertEqual({name: sha256_file(folder / name) for name in SNAPSHOT_FILES}, previous_hashes)
+        self.assertFalse(list(folder.glob(".tmp-*")))
+
+        # The optional standalone renderer still supports selecting a time and a line.
+        from campus_traffic.visualization.render_map_preview import render_map_preview
+
+        preview_folder = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="campus-map-preview-")))
+        image = preview_folder / "campus-map.png"
+        render_map_preview(folder, image)
         palette = read_json(ROOT / "src/campus_traffic/campus-map/src/map-palette.json")
 
         def palette_color(name):
@@ -251,48 +300,9 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertTrue(default_image.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertTrue(all(has_colors(map_colors)))
         self.assertEqual(has_colors(route_colors), [True, True, True])
-        if evidence is not None:
-            (evidence / "default.png").write_bytes(default_image)
-        node = catalog.get_type(MAP_NODE)
-        self.assertEqual(Path(node.run(storage=folder, snapshot_manifest=snapshot,
-                                       window_start="09:40")["map_image"]), image)
+        render_map_preview(folder, image, window_start="09:40")
         self.assertNotEqual(image.read_bytes(), default_image)
         self.assertEqual(has_colors(route_colors), [True, True, True])
-        if evidence is not None:
-            shutil.copyfile(image, evidence / "alternate.png")
-        node.run(storage=folder, snapshot_manifest=snapshot, window_start="09:40", line="2")
+        render_map_preview(folder, image, window_start="09:40", line="2")
         self.assertTrue(all(has_colors(map_colors)))
         self.assertEqual(has_colors(route_colors), [False, True, False])
-        self.assertEqual(list(folder.rglob("*.png")), [image])
-        if evidence is not None:
-            shutil.copyfile(image, evidence / "line-2.png")
-
-        with tempfile.TemporaryDirectory(prefix="n02-corrupt-", dir=ROOT) as scratch:
-            corrupt = Path(scratch) / "snapshot"
-            corrupt.mkdir()
-            for name in SNAPSHOT_FILES:
-                shutil.copyfile(folder / name, corrupt / name)
-            (corrupt / "xiaobai-routes.geojson").write_text("{}", encoding="utf-8")
-            previous_image = image.read_bytes()
-            previous_description = description.read_bytes()
-            with self.assertRaisesRegex(RuntimeError, "快照文件缺失、越界或哈希不符"):
-                node.run(storage=folder, snapshot_manifest=corrupt / "snapshot.json")
-            self.assertEqual(image.read_bytes(), previous_image)
-            self.assertEqual(description.read_bytes(), previous_description)
-
-        previous_hashes = {name: sha256_file(folder / name) for name in SNAPSHOT_FILES}
-        replace = file_io._replace_file
-        failed = False
-
-        def fail_publication_once(source, target):
-            nonlocal failed
-            if target == snapshot and not failed:
-                failed = True
-                raise OSError("test commit failure")
-            replace(source, target)
-
-        with patch.object(file_io, "_replace_file", side_effect=fail_publication_once):
-            with self.assertRaisesRegex(OSError, "test commit failure"):
-                _publish_task_snapshot(baseline_dir / "visualization", folder)
-        self.assertEqual({name: sha256_file(folder / name) for name in SNAPSHOT_FILES}, previous_hashes)
-        self.assertFalse(list(folder.glob(".tmp-*")))

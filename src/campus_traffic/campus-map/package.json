@@ -8,11 +8,13 @@
     "check:active-snapshot": "python -m campus_traffic.visualization.command_line check-active --data-dir public/data",
     "dev": "vite",
     "type-check": "vue-tsc --noEmit",
+    "build:task": "npm run type-check && vite build --mode task",
     "test": "vitest run",
     "build": "npm run check:active-snapshot && npm run type-check && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "js-sha256": "^0.11.1",
     "leaflet": "^1.9.4",
     "vue": "^3.5.18"
   },
