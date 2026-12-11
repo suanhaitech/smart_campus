@@ -14,6 +14,58 @@ async function fixture() {
 }
 
 beforeEach(() => { vi.resetModules(); vi.unstubAllGlobals() })
+
+describe('任务根目录', () => {
+  async function taskFiles() {
+    const { content, manifest: published } = await fixture()
+    const artifacts = published.artifacts.filter(item => !item.target.endsWith('/snapshot.json')).map(item => ({
+      path: item.target.split('/').at(-1)!, sha256: item.sha256, size: item.size,
+    }))
+    const manifest = { schema_version: 1, source_run_id: 'run-1', artifacts }
+    const files = new Map<string, string>([
+      ['description.json', JSON.stringify({ type: 'campus-map' })],
+      ['snapshot.json', JSON.stringify(manifest)],
+      ...artifacts.map(({ path }) => [path, content] as [string, string]),
+    ])
+    vi.stubGlobal('location', { search: '?taskRoot=/example-task/', origin: 'https://test.example' })
+    const fetcher = vi.fn(async (url: string) => {
+      expect(url).toMatch(/^\/example-task\/[^/]+$/)
+      const body = files.get(url.slice('/example-task/'.length))
+      return body === undefined ? new Response(null, { status: 404 }) : new Response(body)
+    })
+    vi.stubGlobal('fetch', fetcher)
+    return { files, manifest, fetcher }
+  }
+  it('从标识和清单读取七个数据文件，每页只加载一次清单', async () => {
+    const { fetcher, manifest } = await taskFiles()
+    vi.stubGlobal('crypto', {})
+    const { loadSnapshotJson } = await import('./snapshotService')
+    await Promise.all(manifest.artifacts.map(({ path }) => loadSnapshotJson(path)))
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/example-task/description.json', '/example-task/snapshot.json',
+      ...manifest.artifacts.map(({ path }) => '/example-task/' + path),
+    ])
+  })
+  it('旧任务可显示同一目录的图片', async () => {
+    const { files } = await taskFiles()
+    files.delete('snapshot.json')
+    const { mapSource } = await import('./snapshotService')
+    await expect(mapSource()).resolves.toEqual({ kind: 'image', url: '/example-task/campus-map.png' })
+  })
+  it.each(['missing-marker', 'wrong-marker', 'malformed', 'hash'])('任务损坏时报告错误（%s）', async kind => {
+    const { files, manifest } = await taskFiles()
+    if (kind === 'missing-marker') files.delete('description.json')
+    if (kind === 'wrong-marker') files.set('description.json', '{"type":"other"}')
+    if (kind === 'malformed') {
+      manifest.artifacts[0].path = '../locations.geojson'
+      files.set('snapshot.json', JSON.stringify(manifest))
+    }
+    if (kind === 'hash') files.set('locations.geojson', files.get('locations.geojson')!.replace('Feature', 'Invalid'))
+    const { loadSnapshotJson } = await import('./snapshotService')
+    await expect(loadSnapshotJson('locations.geojson')).rejects.toThrow()
+  })
+})
+
 describe('固定快照加载', () => {
   it('页面内只读一次指针，并校验内容哈希', async () => {
     const { content, manifest } = await fixture()

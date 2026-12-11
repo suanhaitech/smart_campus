@@ -5,21 +5,20 @@
 | 节点 | ID | 版本 | 产物 |
 | --- | --- | --- | --- |
 | N01 校园交通分析与车辆配置 | `campus_traffic.vehicle_allocation` | `3.0.0` | 本次运行的 8 个地图快照文件 |
-| N02 校园地图可视化 | `campus_traffic.map_visualization` | `1.0.0` | `campus-map.png` 和 `description.json` |
+| N02 校园地图可视化 | `campus_traffic.map_visualization` | `2.0.0` | 交互地图标识 `description.json` |
 
 修改节点类后，在仓库根目录运行 `python tools/export_node_json.py --clean` 重新生成节点定义，并用 `python tools/export_node_json.py --check` 检查同步情况。运行环境使用项目声明的 `cgraph==0.1.0`。
 
 ## 平台工作流
 
-按 [联调参考工作流](../../tests/workflows/campus_traffic_map.json) 接线。旧画布原先从 N01 的 `result.map_image` 取图时，先刷新节点定义，再将最终输出接到 N02。
+「智慧校园交通」应用使用[校园交通工作流](../../workflows/2127935765332758528/graph.json)。自建画布可对照[联调样例](../../tests/workflows/campus_traffic_map.json)接线。
 
 1. 将【开始】的【存储】连到 N01 和 N02 的【任务结果目录】，再把七份工作簿连到 N01。
 2. 将 N01 的【校园交通快照清单】连到 N02 的同名输入，并把 N01 的执行出口连到 N02 的执行入口。
-3. 将 N02 的【校园配车地图】作为工作流的最终输出。在 N02 面板选择教学周、星期、时段和线路，保存后运行。`all` 表示全部线路，星期 `1` 表示周一，`5` 表示周五。
+3. 刷新 N02 定义，接出文件端口 `description_file`。应用提交页提供七份输入工作簿，教学周、星期、时段和线路由用户打开结果页后选择。
 
-默认图显示第 1 周周一 07:30–08:00 的全部线路。选单条线路时，图中保留校园底图，只画该线路及其服务站点。N01 把 8 个快照文件直接写入任务目录根部，分时配车数据见同目录的 `v6-scheduling.json`。N02 在任务目录根部生成 `campus-map.png` 和 `description.json`。
+N01 在任务根目录写入 8 个快照文件，N02 校验成功后写入 `description.json`。平台按 `task_id` 读取这九个文件，选择 `campus-map` 组件展示结果。文件格式、默认窗口和样例见[前端接入说明](../../src/campus_traffic/campus-map/README.md)。
 
-图片沿用校园地图网页的道路节点、教学楼、宿舍区、食堂图标与地名，配合线路、站点及所选时段的配车摘要。教学周、星期、时段和线路仍在 N02 节点面板设置。无系统中文字体时使用随包提供的字体，生僻地名字符缺失时显示地点编号。
 
 ## 独立运行 N01
 

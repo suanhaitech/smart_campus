@@ -8,6 +8,7 @@ defineProps<{
   weeks: number[]
   weekdays: number[]
   windows: SchedulingWindow[]
+  lineIds: number[]
   selectedWeek: number
   selectedDayOfWeek: number
   selectedWindowStart: string
@@ -67,9 +68,7 @@ function lineValue(event: Event): 'all' | '1' | '2' | '3' {
         <span>线路筛选</span>
         <select :value="selectedLine" :disabled="isLoading || Boolean(errorMessage)" @change="emit('update:selectedLine', lineValue($event))">
           <option value="all">全部线路</option>
-          <option value="1">1号线</option>
-          <option value="2">2号线</option>
-          <option value="3">3号线</option>
+          <option v-for="id in lineIds" :key="id" :value="String(id)">{{ id }}号线</option>
         </select>
       </label>
     </div>
@@ -80,7 +79,7 @@ function lineValue(event: Event): 'all' | '1' | '2' | '3' {
     </p>
     <template v-else-if="event">
       <section class="short-gap-card">
-        <p>投入 {{ event.active_vehicles }} 辆 · 待命 {{ event.idle_vehicles }} 辆</p>
+        <p>全部线路投入 {{ event.active_vehicles }} 辆 · 待命 {{ event.idle_vehicles }} 辆</p>
         <p>运营 {{ event.vehicle_hours.toFixed(1) }} 车时 · 节省 {{ event.saved_vehicle_hours.toFixed(1) }} 车时（{{ (event.saving_rate*100).toFixed(1) }}%）</p>
         <p>{{ event.optimization_scope === 'short_gap_pair' ? '晚间两窗口合计' : '当前窗口' }}：距精确最少投入 {{ event.ga_vehicle_hours_gap.toFixed(1) }} 车时</p>
       </section>
@@ -106,7 +105,7 @@ function lineValue(event: Event): 'all' | '1' | '2' | '3' {
       </p>
       <div class="schedule-panel__lines">
         <article
-          v-for="line in event.lines"
+          v-for="line in event.lines.filter(line => selectedLine === 'all' || String(line.line_id) === selectedLine)"
           :key="line.line_id"
           class="schedule-line"
           :class="`schedule-line--${line.line_id}`"

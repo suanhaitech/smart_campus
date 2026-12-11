@@ -43,6 +43,7 @@ import type {
   XiaobaiLineId,
 } from '../types/scheduling'
 
+const props = defineProps<{ taskMode?: boolean }>()
 let disposed = false
 const mapContainer = ref<HTMLDivElement | null>(null)
 const map = shallowRef<L.Map | null>(null)
@@ -55,7 +56,7 @@ const demandDataset = shallowRef<StationDemandDataset | null>(null)
 const { week: selectedWeek, day: selectedDayOfWeek, eventTime: selectedEventTime, windowStart: selectedWindowStart, initialize: initializeSelection } = useMapSelection()
 const pinnedRun = new URLSearchParams(window.location.search).has('run')
 const retrySnapshot = () => window.location.reload()
-const mapMode = ref<'demand' | 'scheduling'>(pinnedRun ? 'scheduling' : 'demand')
+const mapMode = ref<'demand' | 'scheduling'>(props.taskMode || pinnedRun ? 'scheduling' : 'demand')
 const isScheduleLoading = ref(true)
 const scheduleErrorMessage = ref('')
 const schedulingDataset = shallowRef<V6SchedulingDataset | null>(null)
@@ -68,6 +69,7 @@ const xiaobaiStopProperties = new Map<string, XiaobaiStopProperties>()
 const routeLayerGroups = new Map<XiaobaiLineId, L.LayerGroup>()
 const routeMainLayers = new Map<XiaobaiLineId, L.Polyline[]>()
 const routeCasingLayers = new Map<XiaobaiLineId, L.Polyline[]>()
+const stopsByLine = new Map<XiaobaiLineId, Set<string>>()
 
 const currentSelection = computed<DemandSelection>(() => ({
   week: selectedWeek.value,
@@ -383,12 +385,23 @@ function updateScheduleDisplay(): void {
   if (!leafletMap) {
     return
   }
+  const focusedLine = mapMode.value === 'scheduling' && selectedLine.value !== 'all'
+    ? Number(selectedLine.value) as XiaobaiLineId : null
+  for (const [id, marker] of xiaobaiStopMarkers) {
+    const servesLine = focusedLine !== null && stopsByLine.get(focusedLine)?.has(id)
+    marker.setStyle({
+      color: servesLine && focusedLine ? routeColors[focusedLine] : cssColor('xiaobai-stop-border'),
+      opacity: focusedLine && !servesLine ? 0.24 : 1,
+      fillOpacity: focusedLine && !servesLine ? 0.24 : 1,
+    })
+    marker.setRadius(servesLine ? 7 : 6)
+  }
   for (const lineId of [1, 2, 3] as const) {
     const group = routeLayerGroups.get(lineId)
     const visible =
       mapMode.value === 'scheduling' &&
       event !== null &&
-      event.total_demand > 0 &&
+      (props.taskMode || event.total_demand > 0) &&
       (selectedLine.value === 'all' || selectedLine.value === String(lineId))
     if (!group) {
       continue
@@ -417,7 +430,7 @@ function updateScheduleDisplay(): void {
     for (const route of routeMainLayers.get(lineId) ?? []) {
       route.setStyle({ color: routeColors[lineId], weight, opacity: 0.82 })
       route.setTooltipContent(tooltip)
-      route.setPopupContent(routePopup(line, event))
+      route.bindPopup(routePopup(line, event))
     }
   }
 }
@@ -736,10 +749,11 @@ onMounted(async () => {
         if (disposed) return
         validateDemandStationMapping(dataset, xiaobaiStopProperties)
         const defaultEvent = dataset.metadata.default_event
-        initializeSelection(defaultEvent.week, defaultEvent.day_of_week, defaultEvent.demand_event_time)
+        if (!props.taskMode) initializeSelection(defaultEvent.week, defaultEvent.day_of_week, defaultEvent.demand_event_time)
         demandDataset.value = dataset
         updateDemandDisplay()
       } catch (error: unknown) {
+        if (props.taskMode) throw error
         console.error('站点需求数据加载失败', error)
         demandErrorMessage.value =
           error instanceof Error
@@ -747,6 +761,7 @@ onMounted(async () => {
             : '需求数据加载失败，校园基础地图仍可使用'
       }
     } catch (error: unknown) {
+      if (props.taskMode) throw error
       optionalErrors.push(optionalDataErrorMessage('小白站点数据', error))
       demandErrorMessage.value = '小白站点数据不可用，无法展示站点需求'
     } finally {
@@ -759,6 +774,12 @@ onMounted(async () => {
       ])
       if (disposed) return
       const layers = createRouteLayers(routes, routeColors)
+      for (const id of schedule.metadata.line_ids) stopsByLine.set(id, new Set())
+      for (const { properties } of routes.features) {
+        const stops = stopsByLine.get(properties.line_id)
+        stops?.add(properties.from_station_id)
+        stops?.add(properties.to_station_id)
+      }
       for (const [id, layer] of layers.routeLayerGroups) routeLayerGroups.set(id, layer)
       for (const [id, lines] of layers.routeMainLayers) routeMainLayers.set(id, lines)
       for (const [id, lines] of layers.routeCasingLayers) routeCasingLayers.set(id, lines)
@@ -772,6 +793,7 @@ onMounted(async () => {
       schedulingDataset.value = schedule
       updateScheduleDisplay()
     } catch (error: unknown) {
+      if (props.taskMode) throw error
       console.error('V6调度地图数据加载失败', error)
       scheduleErrorMessage.value =
         error instanceof Error
@@ -842,7 +864,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="campus-map" aria-label="湘潭大学校园地图">
-    <div ref="mapContainer" class="map-canvas" />
+    <div v-show="!taskMode || !errorMessage" ref="mapContainer" class="map-canvas" />
 
     <div v-if="isLoading" class="map-status" role="status">
       <span class="status-mark" aria-hidden="true" />
@@ -851,12 +873,13 @@ onBeforeUnmount(() => {
     <div v-else-if="errorMessage" class="map-status map-status--error" role="alert">
       <strong>地图加载失败</strong>
       <span>{{ pinnedRun ? '本次运行的地图结果暂时无法加载' : errorMessage }}</span>
-      <button v-if="pinnedRun" type="button" @click="retrySnapshot">重试</button>
+      <button v-if="pinnedRun || taskMode" type="button" @click="retrySnapshot">重试</button>
     </div>
     <div v-if="warningMessage" class="map-notice" role="status">
       {{ warningMessage }}
     </div>
 
+    <template v-if="!taskMode || !errorMessage">
     <nav class="map-mode-switch" aria-label="地图展示模式">
       <button :class="{ active: mapMode === 'demand' }" type="button" @click="setMapMode('demand')">
         需求预测
@@ -896,6 +919,7 @@ onBeforeUnmount(() => {
       :weeks="schedulingDataset?.metadata.weeks ?? []"
       :weekdays="schedulingDataset?.metadata.weekdays ?? []"
       :windows="schedulingDataset?.metadata.windows ?? []"
+      :line-ids="schedulingDataset?.metadata.line_ids ?? []"
       :selected-week="selectedScheduleWeek"
       :selected-day-of-week="selectedScheduleDayOfWeek"
       :selected-window-start="selectedWindowStart"
@@ -929,6 +953,7 @@ onBeforeUnmount(() => {
         </template>
       </ul>
     </aside>
+    </template>
   </section>
 </template>
 

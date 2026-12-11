@@ -10,7 +10,7 @@
       "target": 2,
       "index": {
         "__type__": "ConstExpr",
-        "value": "map_image"
+        "value": "description_file"
       }
     }
   },
@@ -109,22 +109,6 @@
             "__type__": "ConstExpr",
             "value": "storage"
           }
-        },
-        "week": {
-          "__type__": "ConstExpr",
-          "value": 1
-        },
-        "day_of_week": {
-          "__type__": "ConstExpr",
-          "value": 1
-        },
-        "window_start": {
-          "__type__": "ConstExpr",
-          "value": "07:30"
-        },
-        "line": {
-          "__type__": "ConstExpr",
-          "value": "all"
         }
       },
       "links": []

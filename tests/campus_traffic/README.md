@@ -15,9 +15,9 @@ python tools/export_node_json.py --check
 $env:PYTHONPATH = (Resolve-Path src).Path
 $env:N01_TEST_CONFIG = 'src/campus_traffic/configs/application.local.json'
 $env:N01_TEST_BASELINE_DIR = '<基线运行目录的绝对路径>'
-python -m unittest discover -s tests/campus_traffic -p test_n01_workflow.py -v
+python -m unittest discover -s tests/campus_traffic -v
 ```
 
-本地配置使用当前仓库 `data/raw/` 中的七份工作簿，输入路径相对于配置文件解析。手动运行默认在 `runs/` 下保留 8 个快照文件，并将独立网页的数据发布到 `src/campus_traffic/campus-map/public/data/`。自动验收运行 N01 → N02 工作流，比较全学期配车快照，并检查任务最终只生成 8 个快照文件、`campus-map.png` 和 `description.json`。同时覆盖时段与线路筛选、损坏快照处理和网页发布。未设置 `N01_TEST_CONFIG` 时跳过真实算例。`N01_TEST_BASELINE_DIR` 须指向含 `visualization/v6-scheduling.json` 的历史运行目录。
+本地配置使用当前仓库 `data/raw/` 中的七份工作簿，输入路径相对于配置文件解析。手动运行默认在 `runs/` 下保留 8 个快照文件，并将独立网页的数据发布到 `src/campus_traffic/campus-map/public/data/`。自动验收运行 N01 → N02 工作流，检查任务根目录新增 8 个快照文件和 `description.json`，并验证快照损坏、重复运行和网页发布。未设置 `N01_TEST_CONFIG` 时跳过真实算例。`N01_TEST_BASELINE_DIR` 须指向含 `visualization/v6-scheduling.json` 的历史运行目录，测试会对照完整的 720 个窗口。
 
-如需保留本次验收证据，设置 `N01_TEST_ARTIFACT_DIR` 为 `runs/validation/campus_traffic_map/` 下的新目录。测试保留 `task/` 中的完整结果和三张地图对照图。如需同时保存日志，先创建证据目录，再在测试命令末尾加 `2>&1 | Tee-Object -FilePath <日志路径>`。
+要保留本次验收的任务目录，将 `N01_TEST_ARTIFACT_DIR` 设为新的证据目录。联调样例取其 `task/` 根目录的九个文件。测试夹具另有平台日志和输入工作簿，交接时只复制快照清单、清单列出的七个文件和地图标识。页面操作与预期车辆数见[前端接入说明](../../src/campus_traffic/campus-map/README.md)。
