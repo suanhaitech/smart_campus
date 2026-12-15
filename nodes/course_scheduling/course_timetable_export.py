@@ -60,8 +60,11 @@ class CourseTimetableExportNode(ExeNodeType):
         if not storage:
             raise ValueError("缺少任务结果目录，请连接开始节点的存储端口")
 
+        from src.campus_traffic.file_io import write_json
+
         output_dir = Path(storage).resolve()
         timetable_file = scheduling.output_result(optimal_sol, out_dir=output_dir, write_json=True)
+        write_json(output_dir / "description.json", {"type": "teacher-course"})
         return {
             "timetable_file": timetable_file,
             "timetable_json": str(Path(timetable_file).with_suffix(".json")),
