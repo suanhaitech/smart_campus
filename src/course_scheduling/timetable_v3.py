@@ -765,12 +765,10 @@ class TimetableV3:
     
     def _assign_rooms(self, day_s, slot_s):
         """
-        分配教室逻辑（方案二，容量差优先 + 距离 tie-breaker）：
-        - 外院专属课优先使用外语楼，其余课程不可进入外语楼
-        - 大课优先分配（通过 course_profiles 排序）
-        - 同课程同课时类型的 session 使用同一个教室
-        - 学生人数相同的课程可以按距离远的优先
-        - 教室容量优先匹配最小可用教室
+        按课程优先级分配教室。
+        - 外院专属课仅使用外语楼，其余课程排除外语楼
+        - 同一天同一起始节次、有效周互不重叠的同类型安排固定使用同一间教室
+        - 优先从弹性容量内的全程空房按距离选房，区间为空时考虑所有合规空房
         """
 
         def room_distance_cost(profile, rid):
@@ -815,7 +813,7 @@ class TimetableV3:
             time_bucket_list.append(tlist)
         time_bucket = time_bucket_list
 
-        # 房间使用记录：week × time × room_type → set(room_id)
+        # 每周每个节次分别记录已占用的教室编号。
         T = self.days_per_week * self.slots_per_day
         room_usage = [
             [
@@ -830,136 +828,89 @@ class TimetableV3:
             key=lambda x: x[1]["priority_key"]
         )
 
-        # 2️⃣ 遍历每个课程
-        room_type_assignments = {}
+        # 按课程归集 session 索引，后续只在本课程内筛选教室需求。
+        sessions_by_course = defaultdict(list)
+        for session_idx, course_id in enumerate(self.session_of_block):
+            sessions_by_course[int(course_id)].append(session_idx)
+
+        def select_room(room_pools, slots):
+            """逐个容量范围生成全程空房列表，从首个非空列表中选取距离成本最低的教室。"""
+            for pool in room_pools:
+                available = [room for room in pool
+                             if all(room[2] not in room_usage[w][t] for w, t in slots)]
+                if available:
+                    return min(available)[2]
+            return None
 
         for course_id, profile in course_items:
 
-            # 遍历课程所有课时类型
-            for course_type, room_type in profile["room_requirements"].items():
+            # 同类型需求合并处理，避免重复占用同一 session 的教室。
+            for room_type in dict.fromkeys(profile["room_requirements"].values()):
 
                 # 不需要教室的课跳过
                 if room_type == 0:
-                    room_type_assignments[(course_id, course_type)] = -1
                     continue
 
                 # 获取该课程该课时类型对应 session
                 session_idx_list = [
-                    i for i in range(self.num_sessions)
-                    if self.session_of_block[i] == course_id
-                    and room_type in self.session_rooms[i]
+                    session_idx for session_idx in sessions_by_course[course_id]
+                    if room_type in self.session_rooms[session_idx]
                 ]
 
-                # 原候选教室
-                candidate_rids = list(self.room_metadata["rooms_by_type"][room_type])
-
-                # 外院专属课优先外语楼
-                if profile["is_foreign_reserved"]:
-                    candidate_rids = [
-                        rid for rid in candidate_rids
-                        if self.room_metadata["rooms"][rid]["building"] == "外语楼"
-                    ]
-                # 非外院课排除外语楼
-                else:
-                    candidate_rids = [
-                        rid for rid in candidate_rids
-                        if self.room_metadata["rooms"][rid]["building"] != "外语楼"
-                    ]
-
-                # -----------------------------
-                # 容量弹性筛选
-                # -----------------------------
+                # 两个范围内均按距离、容量和教室编号择优。
                 student_count = profile["student_count"]
-                student_upper = max(int(student_count * 1.5), student_count + 10)  # 弹性上限可适当扩大
+                capacity_upper = max(int(student_count * 1.5), student_count + 10)
+                preferred_rooms = []
+                overflow_rooms = []
+                for rid in self.room_metadata["rooms_by_type"][room_type]:
+                    room = self.room_metadata["rooms"][rid]
+                    if (room["building"] == "外语楼") != profile["is_foreign_reserved"]:
+                        continue
+                    if room["capacity"] >= student_count:
+                        pool = preferred_rooms if room["capacity"] <= capacity_upper else overflow_rooms
+                        pool.append((room_distance_cost(profile, rid), room["capacity"], rid))
 
-                candidate_rids = [
-                    rid for rid in candidate_rids
-                    if student_count <= self.room_metadata["rooms"][rid]["capacity"] <= student_upper
-                ]
-
-                # fallback: 扩展到容量 >= student_count，仍遵守外语楼约束
-                if not candidate_rids:
-                    candidate_rids = [
-                        rid for rid in self.room_metadata["rooms_by_type"][room_type]
-                        if self.room_metadata["rooms"][rid]["capacity"] >= student_count
-                        and (
-                            (profile["is_foreign_reserved"] and self.room_metadata["rooms"][rid]["building"] == "外语楼") or
-                            (not profile["is_foreign_reserved"] and self.room_metadata["rooms"][rid]["building"] != "外语楼")
-                        )
-                    ]
-
-                # ==================================================
-                # 候选教室排序：容量差最小 → 距离成本最小
-                # ==================================================
-                candidate_rids.sort(
-                    key=lambda rid: (
-                        self.room_metadata["rooms"][rid]["capacity"] - student_count,
-                        room_distance_cost(profile, rid)
-                    )
-                )
-
-                # ==================================================
-                # 选择第一个不冲突教室
-                # ==================================================
-                best_rid = None
-                for rid in candidate_rids:
-                    conflict = False
-                    for s in session_idx_list:
-                        tlist = time_bucket[s]
-                        sw = int(self.session_start_week[s])
-                        ew = int(self.session_end_week[s])
-                        for w in range(sw, ew + 1):
-                            if self.session_blocked_week_mask[s, w]:
-                                continue
-                            for t in tlist:
-                                if rid in room_usage[w][t]:
-                                    conflict = True
-                                    break
-                            if conflict: break
-                        if conflict: break
-                    if not conflict:
-                        best_rid = rid
-                        break
-
-                if best_rid is None:
-
-                    # print("\n========== NO ROOM ==========")
-                    # print("course_id =", course_id)
-                    # print("course_name =", profile["course_name"])
-                    # print("course_type =", course_type)
-                    # print("room_type =", room_type)
-                    # print("student_count =", student_count)
-
-                    # print("session_idx_list =", session_idx_list)
-
-                    for s in session_idx_list:
-
-                        tpl = self.templates[s]
-
-                    #     print(
-                    #         f"session={s}",
-                    #         f"name={tpl.name}",
-                    #         f"classes={tpl.class_names}",
-                    #         f"rooms={self.session_rooms[s]}"
-                    #     )
-
-                    # print("candidate_rids =", candidate_rids)
-
-                    continue
-
-                # 分配给课程所有该课时类型的 session
+                # 每个 session 的一次选房要覆盖其全部有效周和连堂节次。
+                slots_by_session = {}
+                sessions_by_start = defaultdict(list)
                 for s in session_idx_list:
-                    room_s[s][room_type] = best_rid
-                    tlist = time_bucket[s]
                     sw = int(self.session_start_week[s])
                     ew = int(self.session_end_week[s])
-                    for w in range(sw, ew + 1):
-                        if self.session_blocked_week_mask[s, w]:
-                            continue
-                        for t in tlist:
-                            room_usage[w][t].add(best_rid)
+                    slots = {(w, int(t)) for w in range(sw, ew + 1)
+                             if not self.session_blocked_week_mask[s, w]
+                             for t in time_bucket[s]}
+                    slots_by_session[s] = slots
+                    sessions_by_start[int(day_s[s]), int(slot_s[s])].append(s)
 
-                room_type_assignments[(course_id, course_type)] = best_rid
+                for sessions in sessions_by_start.values():
+                    # 同一起始时间下，跨周固定教室的要求具有传递性。
+                    remaining = set(sessions)
+                    for first in sessions:
+                        if first not in remaining:
+                            continue
+                        remaining.remove(first)
+                        group = [first]
+                        pending = [first]
+                        while pending:
+                            s = pending.pop()
+                            linked = [other for other in remaining
+                                      if slots_by_session[s] and slots_by_session[other]
+                                      and slots_by_session[s].isdisjoint(slots_by_session[other])]
+                            remaining.difference_update(linked)
+                            group.extend(linked)
+                            pending.extend(linked)
+
+                        # 整组要么拿到一间全程空房，要么留空；互相冲突的固定要求不能重复占房。
+                        slots = set().union(*(slots_by_session[s] for s in group))
+                        if len(slots) < sum(len(slots_by_session[s]) for s in group):
+                            continue
+                        rid = select_room((preferred_rooms, overflow_rooms), slots)
+                        if rid is None:
+                            continue
+                        for s in group:
+                            room_s[s][room_type] = rid
+                        for w, t in slots:
+                            room_usage[w][t].add(rid)
 
         self.validate_room_conflict(room_s, time_bucket)
         
