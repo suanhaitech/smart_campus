@@ -1,4 +1,4 @@
-"""执行和校验临时计算，只发布可视化快照。"""
+"""执行和校验临时计算，平台只发布快照，本地另存调度和审计结果。"""
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -45,7 +45,7 @@ def _check_environment():
         raise RuntimeError('缺少真实 FEALPy 依赖')
 
 
-def _publish_run_snapshot(source: Path, completed: Path):
+def _publish_run_snapshot(source: Path, completed: Path, input_hashes, config):
     filesystem_path(completed.parent).mkdir(parents=True, exist_ok=True)
     # 工作目录和结果目录可能位于不同文件系统，先复制到结果文件系统再发布。
     with TemporaryDirectory(prefix='.publishing-', dir=filesystem_path(completed.parent, force=True)) as folder:
@@ -57,6 +57,19 @@ def _publish_run_snapshot(source: Path, completed: Path):
         validate_snapshot(snapshot)
         if read_json(snapshot / 'snapshot.json')['source_run_id'] != completed.name:
             raise ValueError('快照来源与运行编号不符')
+        from campus_traffic.contracts import PROFILE, SEMESTER, WEEKS, SERVICE_WINDOWS
+        local = staged_run / 'reports'
+        root = source.parent
+        shutil.copytree(root / 'base_data/preprocessing/reports', local)
+        shutil.copytree(root / 'scheduling/v6', staged_run / 'v6')
+        demand = root / 'demand/scenarios' / config.scenario.id
+        for name in ('non_service_flows.csv', 'demand_conservation_report.csv'):
+            shutil.copyfile(demand / name, local / name)
+        shutil.copyfile(root / 'scheduling/allocation/line_demand_by_time.csv', local / 'line_demand_by_time.csv')
+        parameters = dict(semester=SEMESTER, weeks=WEEKS, windows=SERVICE_WINDOWS, slots=PROFILE['slots'],
+                          sha256=input_hashes, model=config.model.snapshot(), scenario=config.snapshot()['scenario'],
+                          scheduling=config.scheduling.snapshot())
+        (local / 'parameters.json').write_text(json.dumps(parameters, ensure_ascii=False, indent=2), encoding='utf8')
         os.rename(filesystem_path(staged_run), filesystem_path(completed))
 
 
@@ -108,7 +121,7 @@ def run_application(config, *, task_storage: Path | None = None) -> RunResult:
                         raise ValueError(f'验收期间产物发生变化：{record["path"]}')
             current = 'publish_snapshot'
             if task_storage is None:
-                _publish_run_snapshot(staging / 'visualization', completed)
+                _publish_run_snapshot(staging / 'visualization', completed, input_hashes, config)
             else:
                 _publish_task_snapshot(staging / 'visualization', task_storage)
         except Exception as error:

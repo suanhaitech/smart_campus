@@ -208,7 +208,7 @@ class N01WorkflowTest(unittest.TestCase):
         self.assertEqual(result["allocation"]["snapshot_dir"], ".")
         self.assertEqual(result["allocation"]["run_id"], run_id)
         self.assertTrue(result["allocation"]["map_url"].endswith(f"?run={run_id}"))
-        self.assertEqual(check_active_snapshot(automatic_web_folder)["events"], 720)
+        self.assertEqual(check_active_snapshot(automatic_web_folder)["events"], 765)
         self.assertEqual(
             {path for path in folder.rglob("*") if path.is_file()},
             {description, backend_log, route_input, *(folder / name for name in SNAPSHOT_FILES)},
@@ -220,19 +220,20 @@ class N01WorkflowTest(unittest.TestCase):
         baseline_dir = Path(os.environ.get("N01_TEST_BASELINE_DIR", baseline))
         events = read_json(snapshot.parent / "v6-scheduling.json")["events"]
         baseline_events = read_json(baseline_dir / "visualization/v6-scheduling.json")["events"]
-        self.assertEqual(len(events), 720)
+        self.assertEqual(len(events), 765)
         self.assertEqual(events, baseline_events)
 
         with tempfile.TemporaryDirectory(prefix="campus-web-test-") as web_folder:
             for run, expected_id in ((baseline_dir, baseline_dir.name), (folder, run_id)):
                 publication = publish_snapshot(run, web_folder)
                 self.assertEqual(read_json(publication.manifest_path)["source_run_id"], expected_id)
-                self.assertEqual(check_active_snapshot(web_folder)["events"], 720)
+                self.assertEqual(check_active_snapshot(web_folder)["events"], 765)
                 published = publication.snapshot_dir / "map-data-manifest.json"
                 self.assertEqual(read_json(published), read_json(publication.manifest_path))
 
-        self.assertEqual([row["vehicles"] for row in events["1|1|07:30"]["lines"]], [8, 5, 5])
-        self.assertEqual([row["vehicles"] for row in events["1|1|09:40"]["lines"]], [11, 7, 6])
+        self.assertEqual([row["vehicles"] for row in events["2|1|07:30"]["lines"]], [9, 11, 10])
+        self.assertEqual([row["vehicles"] for row in events["2|1|09:40"]["lines"]], [5, 15, 10])
+        self.assertEqual(events["18|5|22:05"]["window_end"], "22:35")
         node = catalog.get_type(MAP_NODE)
         previous_description = description.read_bytes()
         self.assertEqual(node.run(storage=folder, snapshot_manifest="snapshot.json"),

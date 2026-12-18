@@ -150,7 +150,7 @@ def validate_and_normalize_flows(
             make_issue(
                 "flow_input",
                 "invalid_week",
-                f"week 必须位于 1—18；存在 {int((~valid_week).sum())} 条非法记录",
+                f"week 必须位于 {WEEKS[0]}—{WEEKS[-1]}；存在 {int((~valid_week).sum())} 条非法记录",
                 source_id="post_class_flows.week",
             )
         )
@@ -164,7 +164,11 @@ def validate_and_normalize_flows(
                 source_id="post_class_flows.day_of_week",
             )
         )
-    valid_time = frame["time"].isin(DEMAND_EVENT_TIMES)
+    from campus_traffic.preprocessing.course_time_rules import (
+        PERIOD_BY_RETURN_TIME, DORMITORY_DEPARTURE_TO_COURSE_START_TIME,
+    )
+    valid_time = frame["time"].isin(set(DEMAND_EVENT_TIMES) | set(PERIOD_BY_RETURN_TIME)
+                                    | set(DORMITORY_DEPARTURE_TO_COURSE_START_TIME))
     if not bool(valid_time.all()):
         issues.append(
             make_issue(

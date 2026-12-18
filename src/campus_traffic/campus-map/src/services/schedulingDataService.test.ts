@@ -6,7 +6,7 @@ import {
   vehicleLineWeight,
 } from './schedulingDataService'
 
-function dataset(): unknown {
+function dataset(fall = false): unknown {
   const events: Record<string, unknown> = {}
   const windows = [
     ['07:30', '08:00'],
@@ -18,7 +18,9 @@ function dataset(): unknown {
     ['19:00', '19:30'],
     ['21:10', '21:40'],
   ]
-  for (let week = 1; week <= 18; week += 1) {
+  const first = fall ? 2 : 1
+  if (fall) windows.push(['22:05', '22:35'])
+  for (let week = first; week <= 18; week += 1) {
     for (let day = 1; day <= 5; day += 1) {
       const transition = {
         from_window_start: '18:20', from_window_end: '18:50',
@@ -50,13 +52,13 @@ function dataset(): unknown {
     schema_version: 3,
     metadata: {
       source_run_id: 'test', model_version: 'v6', solution_type: 'ga',
-      weeks: Array.from({ length: 18 }, (_, index) => index + 1),
+      weeks: Array.from({ length: 19 - first }, (_, index) => index + first),
       weekdays: [1, 2, 3, 4, 5],
       windows: windows.map(([start, end]) => ({ start, end })),
-      line_ids: [1, 2, 3], event_count: 720, line_record_count: 2160,
-      transition_count: 90, fleet_limit: 30, min_vehicles_per_line: 4,
+      line_ids: [1, 2, 3], event_count: fall ? 765 : 720, line_record_count: fall ? 2295 : 2160,
+      transition_count: fall ? 85 : 90, fleet_limit: 30, min_vehicles_per_line: 4,
       vehicle_capacity: 16, average_speed_kmh: 30, window_duration_hours: 0.5,
-      default_event: { week: 1, day_of_week: 1, window_start: '07:30' },
+      default_event: { week: first, day_of_week: 1, window_start: '07:30' },
     },
     events,
   }
@@ -64,6 +66,9 @@ function dataset(): unknown {
 
 describe('V6 scheduling data', () => {
   it('validates and performs O(1) event lookup', () => {
+    const fall = validateSchedulingDataset(dataset(true))
+    expect(getSchedulingEvent(fall, 18, 5, '22:05')?.window_end).toBe('22:35')
+    expect(Object.keys(fall.events)).toHaveLength(765)
     const valid = validateSchedulingDataset(dataset())
     expect(getSchedulingEvent(valid, 3, 2, '18:20')?.lines[0].vehicles).toBe(8)
     expect(getSchedulingEvent(valid, 3, 2, '18:20')?.short_gap_transition).toBeDefined()

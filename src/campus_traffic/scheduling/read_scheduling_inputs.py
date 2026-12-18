@@ -68,6 +68,9 @@ def load_time_demand(path: Path) -> pd.DataFrame:
     key = [*KEY_COLUMNS, "demand_event_time", "line_id"]
     if bool(frame.duplicated(key).any()):
         raise SchedulingError("分时线路需求存在重复的日期—窗口—线路记录")
+    from campus_traffic.contracts import WEEKS, DAYS_OF_WEEK
+    if set(zip(frame.week, frame.day_of_week)) != {(w, d) for w in WEEKS for d in DAYS_OF_WEEK}:
+        raise SchedulingError("分时线路需求未覆盖完整学期")
     expected_times = {start for start, _ in PEAK_WINDOWS}
     expected_lines = {1, 2, 3}
     for (week, day), group in frame.groupby(list(KEY_COLUMNS), sort=False):

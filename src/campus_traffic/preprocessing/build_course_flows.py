@@ -1,5 +1,5 @@
 from __future__ import annotations
-from campus_traffic.preprocessing.course_time_rules import START_TIME_MAP as arrival_START_TIME_MAP, END_TIME_MAP as arrival_END_TIME_MAP, START_TO_END_TIME as arrival_START_TO_END_TIME
+from campus_traffic.preprocessing.course_time_rules import START_TIME_MAP as arrival_START_TIME_MAP, END_TIME_MAP as arrival_END_TIME_MAP
 import math
 from typing import Sequence
 import pandas as pd
@@ -50,10 +50,10 @@ def departure_validate_timeline(timeline_df: pd.DataFrame) -> list[dict[str, str
         issues.append(make_issue(stage='final_flow_tables', record_type='input_validation', source_id='timeline.student_count', error_type='invalid_student_count', error_message=f'timeline 存在 {int(invalid_counts.sum())} 条无效 student_count', action='stop_generation'))
     numeric_start_slots = pd.to_numeric(timeline_df['start_slot'], errors='coerce')
     numeric_end_slots = pd.to_numeric(timeline_df['end_slot'], errors='coerce')
-    invalid_start_slots = ~numeric_start_slots.isin([1, 3, 5, 7, 9])
+    invalid_start_slots = ~numeric_start_slots.isin(arrival_START_TIME_MAP)
     if bool(invalid_start_slots.any()):
         issues.append(make_issue(stage='final_flow_tables', record_type='input_validation', source_id='timeline.start_slot', error_type='invalid_course_time', error_message=f'timeline 存在 {int(invalid_start_slots.sum())} 条无效 start_slot', action='stop_generation'))
-    invalid_end_slots = ~numeric_end_slots.isin([2, 4, 6, 8, 10])
+    invalid_end_slots = ~numeric_end_slots.isin(arrival_END_TIME_MAP)
     if bool(invalid_end_slots.any()):
         issues.append(make_issue(stage='final_flow_tables', record_type='input_validation', source_id='timeline.end_slot', error_type='invalid_course_time', error_message=f'timeline 存在 {int(invalid_end_slots.sum())} 条无效 end_slot', action='stop_generation'))
     invalid_first_time = numeric_start_slots.eq(1) & timeline_df['start_time'].ne('08:00')
@@ -67,10 +67,10 @@ def departure_validate_timeline(timeline_df: pd.DataFrame) -> list[dict[str, str
     return_rows = timeline_df['movement_type'].eq('return_dormitory')
     direct_rows = next_rows | same_rows
     invalid_direct_period = direct_rows & ~numeric_end_slots.isin(DIRECT_NEXT_START_BY_END)
-    forced_returns = numeric_end_slots.isin([4, 8, 10])
+    forced_returns = numeric_end_slots.isin([4, 8, 11])
     invalid_forced_return = forced_returns & ~return_rows
     if bool((invalid_direct_period | invalid_forced_return).any()):
-        issues.append(make_issue(stage='final_flow_tables', record_type='input_validation', source_id='timeline.end_slot|movement_type', error_type='invalid_period_transition', error_message='next_building/same_building 只允许 end_slot=2 或 6；end_slot=4、8、10 必须返回宿舍', action='stop_generation'))
+        issues.append(make_issue(stage='final_flow_tables', record_type='input_validation', source_id='timeline.end_slot|movement_type', error_type='invalid_period_transition', error_message='阶段末不得直接转课', action='stop_generation'))
     missing_next = (next_rows | same_rows) & timeline_df[['next_building_id', 'next_building_name']].isna().any(axis=1)
     if bool(missing_next.any()):
         issues.append(make_issue(stage='final_flow_tables', record_type='input_validation', source_id='timeline.next_building', error_type='missing_required_value', error_message=f'next_building 或 same_building 中存在 {int(missing_next.sum())} 条缺失下一教学楼的记录', action='stop_generation'))
@@ -301,9 +301,9 @@ def departure_validate_post_class_flows(flow_df: pd.DataFrame) -> list[dict[str,
     same_next = flow_df['flow_type'].eq('next_class') & flow_df['origin_id'].eq(flow_df['destination_id'])
     if bool((invalid_next | invalid_return | invalid_departure | same_next).any()):
         issues.append(make_issue(stage='final_flow_tables', record_type='post_class_flow', source_id='', error_type='invalid_flow_destination', error_message='流向表包含不符合双向 T/D 地点约束的记录', action='stop_generation'))
-    invalid_next_time = next_rows & ~flow_df['time'].isin(['09:40', '16:10'])
+    invalid_next_time = next_rows & ~flow_df['time'].isin(DIRECT_END_TO_START_TIME)
     if bool(invalid_next_time.any()):
-        issues.append(make_issue(stage='final_flow_tables', record_type='post_class_flow', source_id='post_class_flows.time', error_type='invalid_period_transition', error_message='next_class 只允许发生在 09:40 和 16:10', action='stop_generation'))
+        issues.append(make_issue(stage='final_flow_tables', record_type='post_class_flow', source_id='post_class_flows.time', error_type='invalid_period_transition', error_message='next_class 须在同阶段相邻节次之间发生', action='stop_generation'))
     invalid_departure_time = departure_rows & ~flow_df['time'].isin(COURSE_START_TO_DORMITORY_DEPARTURE_TIME.values())
     if bool(invalid_departure_time.any()):
         issues.append(make_issue(stage='final_flow_tables', record_type='post_class_flow', source_id='post_class_flows.time', error_type='invalid_course_time', error_message='宿舍出发流向必须记录为对应课程开始前30分钟', action='stop_generation'))
@@ -396,7 +396,7 @@ def arrival_validate_timeline_keys(timeline_df: pd.DataFrame) -> list[dict[str, 
     numeric_end = pd.to_numeric(timeline_df['end_slot'], errors='coerce')
     invalid_start = ~numeric_start.isin(arrival_START_TIME_MAP)
     invalid_end = ~numeric_end.isin(arrival_END_TIME_MAP)
-    invalid_pair = numeric_end.ne(numeric_start + 1)
+    invalid_pair = numeric_end.lt(numeric_start) | numeric_start.map(PERIOD_BY_START_SLOT).ne(numeric_end.map(PERIOD_BY_START_SLOT))
     if bool((invalid_start | invalid_end | invalid_pair).any()):
         issues.append(make_issue(stage='building_entry_generation', record_type='course_entry', source_id='timeline.start_slot|end_slot', error_type='invalid_course_time', error_message='timeline 包含非法开始/结束节次组合', action='stop_generation'))
     expected_start_time = numeric_start.map(arrival_START_TIME_MAP)
@@ -565,7 +565,7 @@ def arrival_validate_class_level_conservation(course_entries: pd.DataFrame, mapp
     transition_pairs = pd.Series(list(zip(course_entries['previous_end_slot'], course_entries['start_slot'], strict=True)), index=course_entries.index)
     invalid_transition = has_previous & ~transition_pairs.isin(DIRECT_TRANSITIONS)
     if bool((invalid_period_start | invalid_direct_entry | invalid_transition).any()):
-        issues.append(make_issue(stage='building_entry_generation', record_type='course_entry', source_id='timeline.start_slot', error_type='invalid_period_transition', error_message='课程进入来源违反阶段规则：1、5、9 节必须从宿舍进入，仅 3、7 节允许关联上一教学楼', action='stop_generation'))
+        issues.append(make_issue(stage='building_entry_generation', record_type='course_entry', source_id='timeline.start_slot', error_type='invalid_period_transition', error_message='课程进入来源违反阶段规则：1、5、9 节必须从宿舍进入，仅相邻节次允许关联上一教学楼', action='stop_generation'))
     dorm_totals = mapped_class_dorm_totals.groupby('class_name', sort=False)['student_count'].sum()
     dorm_entries = course_entries.loc[course_entries['entry_source_type'].eq('from_dormitory'), ['week', 'day_of_week', 'session_id', 'class_name', 'student_count']].copy()
     expected = dorm_entries['class_name'].map(dorm_totals)
@@ -694,17 +694,19 @@ def arrival_validate_pre_class_flows(pre_class_flows: pd.DataFrame) -> list[dict
         issues.append(make_issue(stage='building_entry_generation', record_type='pre_class_flow', source_id='', error_type='invalid_location_type', error_message='课前流向表包含不符合 T/D 类型约束或同楼的室外流向', action='stop_generation'))
     invalid_other_time = other_rows & ~pre_class_flows['time'].isin(DIRECT_END_TO_START_TIME.values())
     if bool(invalid_other_time.any()):
-        issues.append(make_issue(stage='building_entry_generation', record_type='pre_class_flow', source_id='pre_class_flows.time', error_type='invalid_period_transition', error_message='跨教学楼课前流向只允许发生在 10:10 和 16:40', action='stop_generation'))
+        issues.append(make_issue(stage='building_entry_generation', record_type='pre_class_flow', source_id='pre_class_flows.time', error_type='invalid_period_transition', error_message='跨教学楼课前流向须在同阶段相邻节次之间发生', action='stop_generation'))
     invalid_return_time = return_rows & ~pre_class_flows['time'].isin(COURSE_END_TO_DORMITORY_ARRIVAL_TIME.values())
     if bool(invalid_return_time.any()):
         issues.append(make_issue(stage='building_entry_generation', record_type='pre_class_flow', source_id='pre_class_flows.time', error_type='invalid_course_time', error_message='返回宿舍流向必须记录为对应课程结束后30分钟', action='stop_generation'))
     return issues
 
-def arrival_validate_against_release_events(entry_events: pd.DataFrame, release_events: pd.DataFrame) -> list[dict[str, str]]:
+def arrival_validate_against_release_events(entry_events: pd.DataFrame, release_events: pd.DataFrame, entries: pd.DataFrame) -> list[dict[str, str]]:
     """对照释放事件校验到课和楼内续课人数。"""
     issues: list[dict[str, str]] = []
     teaching_entries = entry_events.loc[entry_events['building_id'].str.startswith('T')]
-    attendance = teaching_entries.assign(release_time=teaching_entries['time'].map(arrival_START_TO_END_TIME))
+    attendance = entries.groupby(['week', 'day_of_week', 'end_time', 'building_id', 'building_name'],
+                                 as_index=False)['student_count'].sum().rename(
+        columns={'end_time':'release_time', 'student_count':'class_attendance_count'})
     teaching_releases = release_events.loc[release_events['building_id'].str.startswith('T')]
     release = teaching_releases.rename(columns={'time': 'release_time'})
     check = attendance.merge(release.loc[:, ['week', 'day_of_week', 'release_time', 'building_id', 'building_name', 'released_count']], on=['week', 'day_of_week', 'release_time', 'building_id', 'building_name'], how='outer', validate='one_to_one', indicator=True)

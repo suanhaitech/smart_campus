@@ -34,7 +34,7 @@
       {
         "name": "course_schedule",
         "display_name": "排课数据",
-        "description": "必填工作簿。提供教学周、星期、节次、班级和上课地点。",
+        "description": "必填工作簿。提供主修课表，默认第2至18周工作日、第1至11节。地点可直接填标准楼栋名称。",
         "tags": [],
         "dtype": "file",
         "default": null,
@@ -51,7 +51,7 @@
       {
         "name": "student_data",
         "display_name": "学生及住宿数据",
-        "description": "必填工作簿。从 sheet1 读取班级人数和住宿分布所需数据。",
+        "description": "必填工作簿。从 sheet1 按班级和楼栋名称统计行政班人数及住宿分布，学号仅用于查重。",
         "tags": [],
         "dtype": "file",
         "default": null,

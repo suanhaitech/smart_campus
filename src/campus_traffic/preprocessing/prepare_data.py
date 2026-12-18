@@ -100,7 +100,7 @@ def prepare_course_data(inputs: CourseInputs, spatial_artifacts: SpatialArtifact
         catalog = load_location_catalog(spatial_artifacts.locations)
         students = load_student_data(inputs.student_data, inputs.student_sheet)
         require_valid(housing.validate_input_schema(students))
-        selected = students.loc[:, list(housing.REQUIRED_COLUMNS)]
+        selected = housing.normalize_students(students, catalog.dormitories)
         require_valid(housing.validate_required_values(selected, frozenset(catalog.dormitories)))
         dorm = housing.build_class_dorm_distribution(selected)
         require_valid(housing.validate_distribution(selected, dorm))
@@ -128,12 +128,31 @@ def prepare_course_data(inputs: CourseInputs, spatial_artifacts: SpatialArtifact
         counts = timeline.build_class_student_counts(dorm)
         mapped = timeline.map_course_locations(cleaned, mapping)
         split = timeline.split_classes(mapped)
+        match = split[['class_name']].drop_duplicates().copy()
+        match['class_size'] = match.class_name.map(counts)
+        write_frame(match, output_dir / 'reports/class_matching_report.csv')
+        comparison = split.assign(actual=split.class_name.map(counts)).groupby('session_id').agg(
+            enrolled=('scheduled_student_count','first'), administrative=('actual','sum')).reset_index()
+        comparison['difference'] = pd.to_numeric(comparison.enrolled) - comparison.administrative
+        write_frame(comparison, output_dir / 'reports/student_count_comparison.csv')
         expanded, invalid_weeks = timeline.expand_weeks(split)
         expanded = timeline.map_course_times(expanded)
+        from campus_traffic.contracts import WEEKS
+        if not expanded.week.isin(WEEKS).all():
+            raise ValueError("课表周次超出当前学期配置")
+        summary = dict(sessions=len(cleaned), lessons=int((pd.to_numeric(cleaned.end_week) -
+                       pd.to_numeric(cleaned.start_week) + 1).sum()), students=len(students),
+                       classes=len(counts), scheduled_classes=len(match), buildings=len(teaching))
+        write_frame(pd.DataFrame([summary]), output_dir / 'reports/input_summary.csv')
         unmatched = timeline.identify_unmatched_classes(expanded, counts)
         conflicts = timeline.identify_schedule_conflicts(expanded)
         exclusions, mask = timeline.build_exclusion_report(expanded, invalid_weeks, unmatched, conflicts)
         valid = timeline.build_valid_timeline(expanded, mask, counts)
+        write_frame(conflicts.report, output_dir / 'reports/course_conflict_report.csv')
+        cross = valid.start_slot.map(timeline.PERIOD_BY_START_SLOT) != valid.end_slot.map(timeline.PERIOD_BY_START_SLOT)
+        write_frame(valid.loc[cross, ['session_id','week','day_of_week','class_name','start_slot','end_slot']],
+                    output_dir / 'reports/cross_period_courses.csv')
+        valid = timeline.split_periods(valid)
         internal = timeline.assign_movement_types(timeline.assign_next_courses(valid))
         require_valid(timeline.validate_timeline(internal, expanded, int(mask.sum()), counts))
         classes = timeline.finalize_timeline(internal)
@@ -176,7 +195,7 @@ def prepare_course_data(inputs: CourseInputs, spatial_artifacts: SpatialArtifact
         returns = flows.arrival_build_return_dormitory_entry_flows(entries, mapped_dorms)
         events = flows.arrival_combine_entry_events(teaching_entries, flows.arrival_build_dormitory_arrival_events(returns))
         pre = flows.arrival_combine_pre_class_flows(other, from_dorm, returns)
-        require_valid([*flows.arrival_validate_entry_event_conservation(entries, events, pre, returns), *flows.arrival_validate_pre_class_flows(pre), *flows.arrival_validate_against_release_events(events, releases), *flows.arrival_validate_against_post_class_flows(pre, post), *flows.arrival_validate_class_period_conservation(entries), *flows.arrival_validate_global_conservation(entries, events, pre, releases, post)])
+        require_valid([*flows.arrival_validate_entry_event_conservation(entries, events, pre, returns), *flows.arrival_validate_pre_class_flows(pre), *flows.arrival_validate_against_release_events(events, releases, entries), *flows.arrival_validate_against_post_class_flows(pre, post), *flows.arrival_validate_class_period_conservation(entries), *flows.arrival_validate_global_conservation(entries, events, pre, releases, post)])
         write_frame(events, output_dir / 'final/building_entry_events.csv')
         write_frame(pre, output_dir / 'final/pre_class_flows.csv')
         LOGGER.info('完成子步骤：%s', current_step)
@@ -219,7 +238,7 @@ def validate_written_course_data(spatial_artifacts: SpatialArtifacts, course_art
     mapped, issues = flows.arrival_map_dormitory_locations(totals, mapping)
     require_valid(issues)
     entries = flows.arrival_classify_course_entries(flows.arrival_identify_previous_consecutive_courses(classes))
-    require_valid([*flows.arrival_validate_class_level_conservation(entries, mapped), *flows.departure_validate_event_flow_conservation(classes, releases, post), *flows.arrival_validate_pre_class_flows(pre), *flows.arrival_validate_against_release_events(events, releases), *flows.arrival_validate_against_post_class_flows(pre, post), *flows.arrival_validate_class_period_conservation(entries), *flows.arrival_validate_global_conservation(entries, events, pre, releases, post)])
+    require_valid([*flows.arrival_validate_class_level_conservation(entries, mapped), *flows.departure_validate_event_flow_conservation(classes, releases, post), *flows.arrival_validate_pre_class_flows(pre), *flows.arrival_validate_against_release_events(events, releases, entries), *flows.arrival_validate_against_post_class_flows(pre, post), *flows.arrival_validate_class_period_conservation(entries), *flows.arrival_validate_global_conservation(entries, events, pre, releases, post)])
     return {'timeline_rows': len(classes), 'student_count': int(dorm.student_count.sum()), 'post_flow_rows': len(post), 'pre_flow_rows': len(pre), 'post_flow_student_count': int(post.student_count.sum()), 'pre_flow_student_count': int(pre.student_count.sum())}
 
 

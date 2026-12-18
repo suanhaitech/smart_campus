@@ -8,7 +8,7 @@ from campus_traffic.contracts import (
     WEEKS as EXPECTED_WEEKS,
     DAYS_OF_WEEK as EXPECTED_WEEKDAYS,
     DEMAND_EVENT_TIMES as SERVICE_EVENT_TIMES,
-    LEGACY_SERVICE_WINDOWS,
+    LEGACY_SERVICE_WINDOWS, SUPPORTED_GRIDS,
 )
 from campus_traffic.scheduling.allocation.calculate_service_metrics import (
     validate_record,
@@ -186,20 +186,20 @@ def validate_deterministic_dataset(dataset: Any, station_names: dict[str, str]) 
         raise DemandDataValidationError("确定性需求 JSON 结构非法")
     if (
         metadata.get("demand_basis") != "deterministic"
-        or metadata.get("weeks") != list(EXPECTED_WEEKS)
         or metadata.get("weekdays") != list(EXPECTED_WEEKDAYS)
     ):
         raise DemandDataValidationError("确定性需求元数据不完整")
     times = metadata.get("event_times")
     if (
         not isinstance(times, list)
-        or tuple(times) not in (SERVICE_EVENT_TIMES, LEGACY_EVENT_TIMES)
+        or not any(metadata.get("weeks") == list(weeks) and times == [a for a, _ in windows]
+                   for weeks, windows in SUPPORTED_GRIDS)
         or metadata.get("station_ids") != sorted(station_names)
     ):
         raise DemandDataValidationError("确定性需求时刻或站点元数据非法")
     keys = {
         event_key(w, d, t)
-        for w in EXPECTED_WEEKS
+        for w in metadata["weeks"]
         for d in EXPECTED_WEEKDAYS
         for t in times
     }

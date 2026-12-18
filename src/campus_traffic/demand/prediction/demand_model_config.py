@@ -20,7 +20,7 @@ class DemandModelConfig:
     period_multipliers: dict[str, float] = field(default_factory=lambda: {
         "07:30": 1.2, "09:40": 1.0, "11:50": 1.0,
         "14:00": 1.15, "16:10": 1.0, "18:20": 1.0,
-        "19:00": 1.05, "21:10": 1.1,
+        "19:00": 1.05, "21:10": 1.1, "22:05": 1.1,
     })
     trip_multipliers: dict[str, float] = field(default_factory=lambda: {
         "return_dormitory": 1.0, "from_dormitory": 1.05, "next_class": 1.1,

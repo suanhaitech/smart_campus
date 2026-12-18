@@ -7,7 +7,7 @@ import type {
 
 export const MIN_DEMAND_RADIUS = 7
 export const MAX_DEMAND_RADIUS = 26
-import { SERVICE_EVENT_TIMES, LEGACY_EVENT_TIMES } from './displayContracts'
+import { SERVICE_EVENT_TIMES, LEGACY_EVENT_TIMES, validCalendar } from './displayContracts'
 import { demandFileName } from './snapshotService'
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -118,11 +118,10 @@ export function validateDemandDataset(value: unknown): StationDemandDataset {
   const stationIds = requireUniqueStringArray(metadata.station_ids, 'station_ids')
   const simulationCount = metadata.simulation_count
   const eventCount = weeks.length * weekdays.length * eventTimes.length
-  const validTimes = [SERVICE_EVENT_TIMES, LEGACY_EVENT_TIMES].some((times) =>
+  const validTimes = [SERVICE_EVENT_TIMES, SERVICE_EVENT_TIMES.slice(0, -1), LEGACY_EVENT_TIMES].some((times) =>
     times.length === eventTimes.length && times.every((time, index) => time === eventTimes[index]))
   if (
-    weeks.length !== 18 ||
-    weekdays.length !== 5 ||
+    !validCalendar(weeks, weekdays, eventTimes.length) ||
     !validTimes ||
     stationIds.length < 1 ||
     metadata.record_count !== eventCount * stationIds.length ||
@@ -131,7 +130,7 @@ export function validateDemandDataset(value: unknown): StationDemandDataset {
       ? metadata.demand_basis !== 'deterministic' || !isFiniteNonNegative(metadata.global_max_expected_boarding_count)
       : !Number.isInteger(simulationCount) || Number(simulationCount) < 1 || !isFiniteNonNegative(metadata.global_max_mean_demand))
   ) {
-    throw new Error('需求数据元数据规模不符合18周×5天×支持的时刻×启用站点契约')
+    throw new Error('需求数据元数据规模不符合学期日历、运营时段或站点契约')
   }
   if (!isObject(metadata.default_event)) {
     throw new Error('需求数据缺少默认事件')

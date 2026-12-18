@@ -84,6 +84,17 @@ def prepare_demand(inputs, scenario_config, model_config, output_dir):
         if scenario_config.meal_enabled and not activity.cohorts.student_count.eq(activity.cohorts.actual_canteen_count+activity.cohorts.dorm_meal_count).all():
             raise ValueError('食堂分流人数不守恒')
         result = calculate_demand(activity.flows,coordinates,ids,mapping,model_config)
+        from campus_traffic.contracts import DEMAND_EVENT_TIMES
+        outside = activity.flows.loc[~activity.flows.time.isin(DEMAND_EVENT_TIMES)]
+        total = int(activity.flows.student_count.sum())
+        excluded = int(outside.student_count.sum())
+        covered = int(result.od.student_count.sum())
+        if total != excluded + covered:
+            raise ValueError("运营内外人数不守恒")
+        summary = pd.DataFrame([dict(activity=total, non_service=excluded, in_service=covered,
+                                     boarding=result.stations.expected_boarding_count.sum())])
+        publish_frames([(output/'non_service_flows.csv', outside),
+                        (output/'demand_conservation_report.csv', summary)])
         publish_frames(zip((output/name for name in DEMAND_FILES),(activity.flows,activity.cohorts,activity.legs,result.stations,result.od_output)))
     return DemandArtifacts(output)
 
