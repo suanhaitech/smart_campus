@@ -5,7 +5,7 @@ import sys
 from math import cos, radians
 from pathlib import Path
 
-from campus_traffic.contracts import DAYS_OF_WEEK, DEMAND_EVENT_TIMES, WEEKS
+from campus_traffic.contracts import DAYS_OF_WEEK
 from campus_traffic.file_io import atomic_path, write_json
 from .build_schedule_views import LINE_IDS
 from .map_landmarks import draw_map_landmarks
@@ -85,7 +85,7 @@ def _draw_schedule_summary(figure, event, shown_lines, family):
 
 
 def render_map_preview(
-    snapshot_dir, destination, *, week=1, day_of_week=1, window_start="07:30", line="all",
+    snapshot_dir, destination, *, week=None, day_of_week=1, window_start="07:30", line="all",
     write_description=False,
 ):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -94,23 +94,26 @@ def render_map_preview(
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
 
-    if week not in WEEKS:
-        raise ValueError(f"教学周必须为 {WEEKS[0]}–{WEEKS[-1]}，收到 {week}")
-    if day_of_week not in DAYS_OF_WEEK:
-        raise ValueError(f"星期必须为 1（周一）至 5（周五），收到 {day_of_week}")
-    if window_start not in DEMAND_EVENT_TIMES:
-        raise ValueError(f"时段开始时间无效：{window_start}。可选：{'、'.join(DEMAND_EVENT_TIMES)}")
-    if line != "all" and str(line) not in tuple(map(str, LINE_IDS)):
-        raise ValueError(f"线路必须为 all、1、2 或 3，收到 {line}")
     snapshot_dir = Path(snapshot_dir)
     validate_snapshot(snapshot_dir)
-
+    schedule = read_json(snapshot_dir / "v6-scheduling.json")
+    weeks = schedule['metadata']['weeks']
+    times = [w['start'] for w in schedule['metadata']['windows']]
+    if week is None:
+        week = weeks[0]
+    if week not in weeks:
+        raise ValueError(f"教学周必须为 {weeks[0]}–{weeks[-1]}，收到 {week}")
+    if day_of_week not in DAYS_OF_WEEK:
+        raise ValueError(f"星期必须为 1（周一）至 5（周五），收到 {day_of_week}")
+    if window_start not in times:
+        raise ValueError(f"时段开始时间无效：{window_start}。可选：{'、'.join(times)}")
+    if line != "all" and str(line) not in tuple(map(str, LINE_IDS)):
+        raise ValueError(f"线路必须为 all、1、2 或 3，收到 {line}")
     roads = read_json(snapshot_dir / "road-edges.geojson")["features"]
     road_nodes = read_json(snapshot_dir / "road-nodes.geojson")["features"]
     locations = read_json(snapshot_dir / "locations.geojson")["features"]
     routes = read_json(snapshot_dir / "xiaobai-routes.geojson")["features"]
     stops = read_json(snapshot_dir / "xiaobai-stops.geojson")["features"]
-    schedule = read_json(snapshot_dir / "v6-scheduling.json")
     event = schedule["events"].get(event_key(week, day_of_week, window_start))
     if event is None:
         raise ValueError(f"快照缺少第 {week} 周、星期 {day_of_week}、{window_start} 的配车结果")
@@ -179,7 +182,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot_dir", type=Path)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--week", type=int, default=1)
+    parser.add_argument("--week", type=int)
     parser.add_argument("--day-of-week", type=int, default=1)
     parser.add_argument("--window-start", default="07:30")
     parser.add_argument("--line", default="all")

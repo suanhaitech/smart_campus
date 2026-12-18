@@ -47,12 +47,7 @@ def map_teaching_locations(raw_locations: Sequence[str], catalog: LocationCatalo
     unmapped_rows: list[dict[str, str]] = []
     issues: list[dict[str, str]] = []
     for raw_location in raw_locations:
-        if '-' not in raw_location:
-            reason = '教学地点缺少英文半角连字符“-”'
-            unmapped_rows.append({'source': 'course_schedule', 'raw_location': raw_location, 'extracted_location_key': '', 'reason': reason})
-            issues.append(make_issue(stage='location_mapping', record_type='location', source_id=raw_location, error_type='invalid_location_format', error_message=reason, action='manual_review_required'))
-            continue
-        building_key = raw_location.split('-', 1)[0]
+        building_key = raw_location if raw_location in teaching_buildings else raw_location.split('-', 1)[0]
         building = teaching_buildings.get(building_key)
         if building is None:
             reason = '教学楼前缀不在标准教学楼字典中'

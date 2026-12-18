@@ -31,9 +31,9 @@ class VehicleAllocation(ExeNodeType):
     tags = ("campus-traffic", "fixed-route", "fleet-allocation", "genetic-algorithm")
     extensions = {"semantic_role": ["solver"], "physics_domains": ["general"]}
     workbook_inputs = (
-        workbook("course_schedule", "排课数据", "提供教学周、星期、节次、班级和上课地点。",
+        workbook("course_schedule", "排课数据", "提供主修课表，默认第2至18周工作日、第1至11节。地点可直接填标准楼栋名称。",
                  "缺少课表就无法生成教学活动。"),
-        workbook("student_data", "学生及住宿数据", "从 sheet1 读取班级人数和住宿分布所需数据。",
+        workbook("student_data", "学生及住宿数据", "从 sheet1 按班级和楼栋名称统计行政班人数及住宿分布，学号仅用于查重。",
                  "缺少住宿分布就无法估计宿舍起讫需求。"),
         workbook("locations", "校园地点数据", "提供教学楼、宿舍和食堂等地点标识和坐标。",
                  "缺少地点数据就无法定位活动起讫点。"),

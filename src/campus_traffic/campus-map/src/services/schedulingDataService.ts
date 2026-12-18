@@ -7,7 +7,7 @@ import type {
 } from '../types/scheduling'
 
 const LINE_IDS = [1, 2, 3] as const
-import { SERVICE_WINDOWS } from './displayContracts'
+import { SERVICE_WINDOWS, OLD_WINDOWS, LEGACY_WINDOWS, validCalendar } from './displayContracts'
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -94,10 +94,11 @@ export function validateSchedulingDataset(value: unknown): V6SchedulingDataset {
   const metadata = value.metadata
   const windows = Array.isArray(metadata.windows) ? metadata.windows.map((window) =>
     isObject(window) ? `${window.start}|${window.end}` : '') : []
-  const supportedWindows = [SERVICE_WINDOWS].some((expected) =>
+  const supportedWindows = [SERVICE_WINDOWS, OLD_WINDOWS, LEGACY_WINDOWS].some((expected) =>
     expected.length === windows.length && expected.every((window, index) => window === windows[index]))
   const weeks = metadata.weeks as number[], weekdays = metadata.weekdays as number[]
   if (![weeks, weekdays].every(values => Array.isArray(values) && values.length > 0 && values.every(Number.isInteger) && new Set(values).size === values.length)) throw new Error('调度日期集合非法')
+  if (!validCalendar(weeks, weekdays, windows.length)) throw new Error('调度日历与运营窗口不匹配')
   const expectedDays = weeks.length * weekdays.length
   const expectedEventCount = expectedDays * windows.length
   const expectedKeys = new Set(weeks.flatMap(week => weekdays.flatMap(day => windows.map(window => `${week}|${day}|${window.split('|')[0]}`))))

@@ -24,5 +24,5 @@ where = ["src"]
 include = ["campus_traffic*"]
 
 [tool.setuptools.package-data]
-campus_traffic = ["campus-map/src/map-palette.json"]
+campus_traffic = ["campus-map/src/map-palette.json", "configs/semester_2026_fall.json"]
 "campus_traffic.visualization" = ["fonts/*.ttf", "fonts/OFL.txt"]

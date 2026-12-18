@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { WINDOW_EVENT_TIMES } from '../services/displayContracts'
 
 export function useMapSelection() {
-  const week = ref(1), day = ref(1), windowStart = ref('')
+  const week = ref(2), day = ref(1), windowStart = ref('')
   const eventTime = computed({
     get: () => WINDOW_EVENT_TIMES.get(windowStart.value) ?? '',
     set: (time: string) => {

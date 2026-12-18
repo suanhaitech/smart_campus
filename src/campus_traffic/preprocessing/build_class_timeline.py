@@ -12,9 +12,9 @@ LOCATION_REQUIRED_COLUMNS = ('raw_location', 'location_id', 'location_name', 'lo
 DORM_REQUIRED_COLUMNS = ('class_name', 'student_count')
 OUTPUT_COLUMNS = ('week', 'day_of_week', 'session_id', 'course', 'course_type', 'order', 'source_classes', 'class_name', 'scheduled_student_count', 'student_count', 'teachers', 'teacher_ids', 'teacher_names', 'start_week', 'end_week', 'start_slot', 'end_slot', 'start_time', 'end_time', 'raw_location', 'building_id', 'building_name', 'next_session_id', 'next_building_id', 'next_building_name', 'movement_type')
 EXCLUSION_COLUMNS = ('exclusion_type', 'exclusion_reason', 'class_name', 'week', 'day_of_week', 'session_id', 'course', 'start_slot', 'end_slot', 'raw_location', 'related_session_ids')
-VALID_SLOT_PAIRS = frozenset({(1, 2), (3, 4), (5, 6), (7, 8), (9, 10)})
+VALID_SLOT_PAIRS = frozenset((a, b) for a in START_TIME_MAP for b in END_TIME_MAP if a <= b)
 MOVEMENT_TYPES = frozenset({'next_building', 'same_building', 'return_dormitory'})
-EXCLUSION_REASONS = {'unmatched_class': '班级无法与宿舍人数分布表中的 class_name 精确关联', 'class_schedule_conflict': '同一班级、教学周和星期存在重复开始节次，保守排除冲突所在教学阶段', 'unmapped_location': '课程 room 无法精确关联到唯一的教学楼地点映射', 'invalid_week_range': '教学周范围无效，必须为整数且 start_week 小于或等于 end_week', 'invalid_day': '星期字段无效，day 必须为 1 至 7 的整数', 'invalid_slot': '课程节次无效，必须属于 1-2、3-4、5-6、7-8、9-10', 'invalid_class_token': '按中文顿号拆分后出现空班级名称'}
+EXCLUSION_REASONS = {'unmatched_class': '班级无法与宿舍人数分布表中的 class_name 精确关联', 'class_schedule_conflict': '同一行政班的重叠课次，处理方式见冲突报告', 'unmapped_location': '课程 room 无法精确关联到唯一的教学楼地点映射', 'invalid_week_range': '教学周范围无效，必须为整数且 start_week 小于或等于 end_week', 'invalid_day': '星期字段无效，day 必须为 1 至 5 的整数', 'invalid_slot': '课程节次无效，须为第1至11节内的有序区间', 'invalid_class_token': '按中文顿号拆分后出现空班级名称'}
 
 @dataclass(frozen=True)
 class ConflictResult:
@@ -22,6 +22,7 @@ class ConflictResult:
     conflict_mask: pd.Series
     group_count: int
     day_count: int
+    report: pd.DataFrame
     related_session_ids: dict[tuple[object, object, object, object], str]
 
 def validate_input_schema(schedule_df: pd.DataFrame, location_df: pd.DataFrame, dorm_df: pd.DataFrame) -> list[dict[str, str]]:
@@ -64,7 +65,7 @@ def validate_input_integrity(schedule_df: pd.DataFrame, location_df: pd.DataFram
     return issues
 
 def build_class_student_counts(dorm_df: pd.DataFrame) -> pd.Series:
-    """按精确班级名称汇总所有宿舍和性别人数。"""
+    """按精确班级名称汇总各宿舍区人数。"""
     numeric_counts = pd.to_numeric(dorm_df['student_count'], errors='raise').astype('int64')
     prepared = dorm_df.assign(_student_count=numeric_counts)
     return prepared.groupby('class_name', sort=False, dropna=False)['_student_count'].sum()
@@ -106,7 +107,7 @@ def map_course_times(expanded_df: pd.DataFrame) -> pd.DataFrame:
     result['day_of_week'] = pd.to_numeric(result['day'], errors='coerce')
     result['start_slot'] = pd.to_numeric(result['start_slot'], errors='coerce')
     result['end_slot'] = pd.to_numeric(result['end_slot'], errors='coerce')
-    result['_valid_day'] = result['day_of_week'].notna() & result['day_of_week'].mod(1).eq(0) & result['day_of_week'].between(1, 7)
+    result['_valid_day'] = result['day_of_week'].notna() & result['day_of_week'].mod(1).eq(0) & result['day_of_week'].between(1, 5)
     valid_pairs = pd.Series([(start, end) in VALID_SLOT_PAIRS if pd.notna(start) and pd.notna(end) else False for start, end in zip(result['start_slot'], result['end_slot'], strict=True)], index=result.index, dtype=bool)
     result['_valid_slot'] = valid_pairs
     result['start_time'] = result['start_slot'].map(START_TIME_MAP)
@@ -119,33 +120,48 @@ def identify_unmatched_classes(expanded_df: pd.DataFrame, class_student_counts: 
 
 def identify_schedule_conflicts(expanded_df: pd.DataFrame) -> ConflictResult:
     """查找班级重复开课时段，并标记受影响的教学时段。"""
-    eligible = expanded_df['class_name'].notna() & expanded_df['class_name'].ne('') & expanded_df['_valid_day'] & expanded_df['_valid_slot']
-    start_key_columns = ['class_name', 'week', 'day_of_week', 'start_slot']
-    day_key_columns = ['class_name', 'week', 'day_of_week']
-    period_key_columns = [*day_key_columns, '_course_period']
-    group_sizes = expanded_df.loc[eligible].groupby(start_key_columns, sort=False, dropna=False).size()
-    conflict_groups = group_sizes.loc[group_sizes.gt(1)]
-    if conflict_groups.empty:
-        return ConflictResult(conflict_mask=pd.Series(False, index=expanded_df.index, dtype=bool), group_count=0, day_count=0, related_session_ids={})
-    conflict_start_keys = conflict_groups.index
-    row_start_index = pd.MultiIndex.from_frame(expanded_df.loc[:, start_key_columns])
-    conflict_member_mask = pd.Series(row_start_index.isin(conflict_start_keys), index=expanded_df.index, dtype=bool)
-    conflict_periods = conflict_groups.reset_index().loc[:, start_key_columns]
-    conflict_periods['_course_period'] = conflict_periods['start_slot'].map(PERIOD_BY_START_SLOT)
-    conflict_periods = conflict_periods.loc[:, period_key_columns].drop_duplicates()
-    conflict_period_index = pd.MultiIndex.from_frame(conflict_periods)
-    row_period_keys = expanded_df.loc[:, day_key_columns].copy()
-    row_period_keys['_course_period'] = expanded_df['start_slot'].map(PERIOD_BY_START_SLOT)
-    row_period_index = pd.MultiIndex.from_frame(row_period_keys)
-    conflict_mask = pd.Series(row_period_index.isin(conflict_period_index), index=expanded_df.index, dtype=bool)
-    related: dict[tuple[object, object, object, object], str] = {}
-    conflict_members = expanded_df.loc[conflict_member_mask].copy()
-    conflict_members['_course_period'] = conflict_members['start_slot'].map(PERIOD_BY_START_SLOT)
-    for period_key, group in conflict_members.groupby(period_key_columns, sort=False, dropna=False):
-        session_ids = sorted({str(value) for value in group['session_id'].tolist()})
-        related[tuple(period_key)] = ','.join(session_ids)
-    conflict_days = conflict_periods.loc[:, day_key_columns].drop_duplicates()
-    return ConflictResult(conflict_mask=conflict_mask, group_count=len(conflict_groups), day_count=len(conflict_days), related_session_ids=related)
+    keys = ['class_name', 'week', 'day_of_week']
+    valid = expanded_df.loc[expanded_df['_valid_day'] & expanded_df['_valid_slot']].sort_values(
+        keys + ['start_slot', 'end_slot', 'session_id'], kind='stable')
+    running = valid.groupby(keys, sort=False)['end_slot'].cummax()
+    starts = ~valid.duplicated(keys) | valid.start_slot.gt(running.shift())
+    groups = starts.cumsum()
+    overlap = valid.loc[groups.duplicated(keep=False)]
+    mask = pd.Series(False, index=expanded_df.index)
+    related, records = {}, []
+    for _, group in overlap.groupby(groups.loc[overlap.index], sort=False):
+        first = group.iloc[0]
+        key = tuple(first[k] for k in keys)
+        ids = '、'.join(group.session_id.astype(str))
+        covering = group.loc[group.start_slot.eq(group.start_slot.min()) & group.end_slot.eq(group.end_slot.max())]
+        mask.loc[group.index] = True
+        keep = ''
+        if group.building_id.nunique() != 1:
+            action = '异楼排除'
+        elif covering.empty:
+            action = '同楼非包含重叠待核查'
+        else:
+            action = '同楼去重' if len(covering) == len(group) else '同楼保留最长'
+            mask.at[covering.index[0]] = False
+            keep = covering.session_id.iloc[0]
+        for sid in group.session_id:
+            related[(*key, sid)] = ids
+        records.append((*key, ids, '、'.join(group.building_id.astype(str)), action, keep, int(mask.loc[group.index].sum())))
+    report = pd.DataFrame(records, columns=keys + ['sessions','buildings','action','kept_session','removed'])
+    return ConflictResult(mask, len(report), len(report.drop_duplicates(keys)), report, related)
+
+
+def split_periods(valid):
+    pieces = []
+    for low, high in [(1,4), (5,8), (9,11)]:
+        part = valid.loc[valid.start_slot.le(high) & valid.end_slot.ge(low)].copy()
+        part['start_slot'] = part.start_slot.clip(lower=low)
+        part['end_slot'] = part.end_slot.clip(upper=high)
+        part['start_time'] = part.start_slot.map(START_TIME_MAP)
+        part['end_time'] = part.end_slot.map(END_TIME_MAP)
+        pieces.append(part)
+    return pd.concat(pieces, ignore_index=True)
+
 
 def _empty_exclusion_frame() -> pd.DataFrame:
     """返回符合固定结构的空排除报告。"""
@@ -173,7 +189,7 @@ def build_exclusion_report(expanded_df: pd.DataFrame, invalid_week_rows: pd.Data
     related_ids: list[str] = []
     for row, error_type in zip(excluded.itertuples(index=False), selected_types.tolist(), strict=True):
         if error_type == 'class_schedule_conflict':
-            period_key = (row.class_name, row.week, row.day_of_week, PERIOD_BY_START_SLOT[row.start_slot])
+            period_key = (row.class_name, row.week, row.day_of_week, row.session_id)
             related_ids.append(conflict_result.related_session_ids.get(period_key, str(row.session_id)))
         else:
             related_ids.append(str(row.session_id))
@@ -235,18 +251,19 @@ def validate_timeline(timeline_df: pd.DataFrame, expanded_df: pd.DataFrame, expa
         issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_movement_relation', error_message='return_dormitory 记录的下一课程字段必须为空', action='stop'))
     has_next = next_mask | same_mask
     if bool((has_next & ~pd.Series(list(zip(timeline_df['end_slot'], timeline_df['_next_start_slot'], strict=True)), index=timeline_df.index).isin(DIRECT_TRANSITIONS)).any()):
-        issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_next_slot', error_message='直接下一课程不属于 2→3 或 6→7 的阶段内衔接', action='stop'))
-    forbidden_direct = has_next & ~timeline_df['end_slot'].isin([2, 6])
+        issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_next_slot', error_message='直接下一课程不属于 相邻节次的阶段内衔接', action='stop'))
+    forbidden_direct = has_next & ~timeline_df['end_slot'].isin(DIRECT_NEXT_START_BY_END)
     if bool(forbidden_direct.any()):
-        issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_period_transition', error_message='end_slot 为 2、6 以外的课程不得直接流向下一课程', action='stop'))
-    forced_returns = timeline_df['end_slot'].isin([4, 8, 10])
+        issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_period_transition', error_message='阶段末课程不得直接流向下一课程', action='stop'))
+    forced_returns = timeline_df['end_slot'].isin([4, 8, 11])
     if bool((forced_returns & ~return_mask).any()):
-        issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_period_transition', error_message='end_slot 为 4、8、10 的课程必须返回宿舍', action='stop'))
+        issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='invalid_period_transition', error_message='end_slot 为 4、8、11 的课程必须返回宿舍', action='stop'))
     if not timeline_df['start_time'].equals(timeline_df['start_slot'].map(START_TIME_MAP)) or not timeline_df['end_time'].equals(timeline_df['end_slot'].map(END_TIME_MAP)):
         issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='time_mapping_mismatch', error_message='课程节次与正式时间字典不一致', action='stop'))
     if timeline_df[['building_id', 'building_name']].isna().any().any():
         issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='unmapped_location', error_message='正式时间线仍存在未映射的课程地点', action='stop'))
-    if len(expanded_df) != len(timeline_df) + expanded_exclusion_count:
+    extra = timeline_df.duplicated(['class_name','week','day_of_week','session_id']).sum()
+    if len(expanded_df) != len(timeline_df) - extra + expanded_exclusion_count:
         issues.append(make_issue(stage='class_schedule_timeline', record_type='schedule_timeline', source_id='', error_type='record_count_mismatch', error_message=f'展开记录不守恒：展开 {len(expanded_df)}，正式输出 {len(timeline_df)}，展开排除 {expanded_exclusion_count}', action='stop'))
     return issues
 

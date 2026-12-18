@@ -93,6 +93,13 @@ describe('demandDataService', () => {
     const current = { ...value, metadata: { ...value.metadata, event_times: serviceTimes,
       record_count: 720, event_count: 720 }, events: serviceEvents }
     expect(Object.keys(validateDemandDataset(current).events)).toHaveLength(720)
+    const fallTimes = [...serviceTimes, '22:05']
+    const fall = { metadata: { ...current.metadata, weeks: weeks.slice(1), event_times: fallTimes,
+      event_count: 765, record_count: 765, default_event: { ...value.metadata.default_event, week: 2 } },
+      schema_version: 2, events: Object.fromEntries(weeks.slice(1).flatMap(w => weekdays.flatMap(d =>
+        fallTimes.map(t => [createDemandEventKey(w, d, t), events['1|1|07:30']])))) }
+    expect(Object.keys(validateDemandDataset(fall).events)).toHaveLength(765)
+    expect(() => validateDemandDataset({ ...fall, metadata: { ...fall.metadata, weeks } })).toThrow()
     const covered = { ...value, schema_version: 3,
       metadata: { ...value.metadata, global_max_expected_boarding_count: .75 },
       events: Object.fromEntries(Object.entries(events).map(([key, records]) => [key, records.map((row) => ({

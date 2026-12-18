@@ -5,7 +5,7 @@ from typing import Any
 import math
 import pandas as pd
 from campus_traffic.contracts import (
-    SERVICE_WINDOWS as PEAK_WINDOWS,
+    SERVICE_WINDOWS as PEAK_WINDOWS, SUPPORTED_GRIDS, DAYS_OF_WEEK,
 )
 from campus_traffic.scheduling.allocation.calculate_service_metrics import (
     metrics,
@@ -296,7 +296,8 @@ def validate_dataset(value):
     meta = value["metadata"]
     events = value["events"]
     windows = tuple((w["start"], w["end"]) for w in meta["windows"])
-    if windows != PEAK_WINDOWS:
+    if (meta.get("weekdays") != list(DAYS_OF_WEEK)
+            or not any(meta.get("weeks") == list(weeks) and windows == grid for weeks, grid in SUPPORTED_GRIDS)):
         raise SchedulingMapDataError("调度窗口契约非法")
     fleet = FleetConfig(
         total_vehicles=int(meta["fleet_limit"]),

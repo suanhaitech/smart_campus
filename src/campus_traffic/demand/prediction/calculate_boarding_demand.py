@@ -175,6 +175,8 @@ def calculate_demand(flows, coordinates, station_ids, mapping, model_config=None
     issues += validate_flow_references(normalized, coordinates, mapping)
     if issues:
         raise BlockingValidationError(issues)
+    from campus_traffic.contracts import DEMAND_EVENT_TIMES
+    normalized = normalized.loc[normalized.time.isin(DEMAND_EVENT_TIMES)].reset_index(drop=True)
     od = calculate_od_demand(normalized, coordinates, mapping, model_config=model_config, **effects)
     issues = validate_od_demand(od)
     if issues:
