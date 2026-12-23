@@ -44,4 +44,4 @@ class FleetAllocation(ExeNodeType):
     def run(**inputs):
         # Load this checkout even when the host has imported a different campus_traffic.
         runner = Path(__file__).resolve().parents[2] / "src/campus_traffic/workflows/node_runner.py"
-        return run_path(str(runner))["run_worker"]("fleet_allocation", inputs)
+        return run_path(str(runner))["run_worker"]("fleet_allocation", inputs, __package__)

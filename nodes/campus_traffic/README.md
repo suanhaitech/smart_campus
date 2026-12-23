@@ -25,7 +25,14 @@ python tests/campus_traffic/run_workflow.py
 | N03 | [`campus_traffic.fleet_allocation`](fleet_allocation.py) · [JSON](fleet_allocation.json) | demand_manifest | snapshot_manifest、storage |
 | N04 | [`campus_traffic.map_visualization`](map_visualization.py) · [JSON](map_visualization.json) | snapshot_manifest、storage | description_file |
 
-前三个节点版本均为 1.0.0，N04 复用 2.0.0。每个节点使用同名的 Python 和 JSON 文件，JSON 由工具导出。各节点自行声明输入输出端口。前三个节点共用[进程调用入口](../../src/campus_traffic/workflows/node_runner.py)。计算、校验和文件交接在 src/campus_traffic/workflows/serial*.py。运行器通过进程环境注入 CAMPUS_TASK_ROOT 和 CAMPUS_RUN_ID，独立于清单端口核验任务归属。只导入图文件不能替代执行端上下文。线上目录共享及环境注入待联调。
+前三个节点版本均为 1.0.0，N04 复用 2.0.0。每个节点使用同名的 Python 和 JSON 文件，JSON 由工具导出。各节点自行声明输入输出端口。前三个节点共用[进程调用入口](../../src/campus_traffic/workflows/node_runner.py)。计算、校验和文件交接在 src/campus_traffic/workflows/serial*.py。
+
+### 执行上下文与排错
+
+- 本地脚本提供 `CAMPUS_TASK_ROOT` 和 `CAMPUS_RUN_ID`，由脚本在 N04 成功后清理。两个变量应同时设置或同时省略。
+- 同步 CGraph 直接执行时，N01 从开始节点的 `storage` 取得已创建的可写任务目录，并生成独立运行编号。N02、N03 从同一执行上下文接收这两个值。仅向各自的工作子进程传入变量，清单路径仍须匹配本次任务。N03 验证快照后清理本次工作目录。
+- 三个节点须在同一同步执行上下文且使用同一节点库。如平台跨进程独立调度节点，执行器需为各节点注入同一对可信变量并在任务结束时清理。仅凭清单路径无法校验任务归属。
+- 节点异常会附带工作子进程最后一行错误。若提示内部计算阶段失败，可由有权限的人员查看任务内 `_campus_traffic/<运行编号>/logs/pipeline.log`。请勿公开学生数据或完整任务目录。
 
 控制台显示阶段进度。成功后删除本次专用工作目录并复核九个文件。失败时在任务目录内查看 `_campus_traffic/<run_id>/logs/pipeline.log`（若已开始计算），修正后换新目录重跑。失败目录可能含班级数据，仅限本地排查。回退时使用下方双节点样例及原命令。
 

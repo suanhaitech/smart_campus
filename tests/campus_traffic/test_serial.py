@@ -87,6 +87,50 @@ class HandoffTest(unittest.TestCase):
 
 
 class SerialGraphTest(unittest.TestCase):
+    def test_platform_worker_reports_original_error(self):
+        from nodes.campus_traffic import catalog
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+            os.environ.pop("CAMPUS_TASK_ROOT", None)
+            os.environ.pop("CAMPUS_RUN_ID", None)
+            with self.assertRaisesRegex(RuntimeError, "应用配置错误"):
+                catalog.get_type("campus_traffic.preprocessing").run(storage=directory)
+            self.assertNotIn("CAMPUS_TASK_ROOT", os.environ)
+            self.assertNotIn("CAMPUS_RUN_ID", os.environ)
+            self.assertFalse((Path(directory) / "description.json").exists())
+
+    def test_platform_context_is_scoped_and_consumed(self):
+        from contextvars import Context
+        from nodes.campus_traffic import catalog
+
+        def invoke(command, *, env, **kwargs):
+            calls.append((env["CAMPUS_TASK_ROOT"], env["CAMPUS_RUN_ID"]))
+            self.assertEqual(env["CAMPUS_WORKER_CLEANUP"], "1")
+            Path(command[5]).write_text("{}", encoding="utf8")
+
+        calls = []
+        first, second = Context(), Context()
+        start = catalog.get_type("campus_traffic.preprocessing").run
+        predict = catalog.get_type("campus_traffic.demand_prediction").run
+        allocate = catalog.get_type("campus_traffic.fleet_allocation").run
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ), patch(
+                "subprocess.run", side_effect=invoke):
+            os.environ.pop("CAMPUS_TASK_ROOT", None)
+            os.environ.pop("CAMPUS_RUN_ID", None)
+            task = Path(directory).resolve()
+            (task / "second").mkdir()
+            first.run(start, storage=str(task))
+            second.run(start, storage=str(task / "second"))
+            first.run(predict, preprocessing_manifest="first")
+            second.run(predict, preprocessing_manifest="second")
+            second.run(allocate, demand_manifest="second")
+            first.run(allocate, demand_manifest="first")
+            self.assertEqual(calls[0][0], str(task))
+            self.assertEqual(calls[1][0], str(task / "second"))
+            self.assertNotEqual(calls[0][1], calls[1][1])
+            self.assertEqual(calls[2:], [calls[0], calls[1], calls[1], calls[0]])
+            with self.assertRaisesRegex(RuntimeError, "上游节点"):
+                first.run(allocate, demand_manifest="first")
+
     def test_one_source_and_manifest_per_node(self):
         import inspect
         from nodes.campus_traffic import catalog
@@ -115,7 +159,7 @@ class SerialGraphTest(unittest.TestCase):
                 inputs = {port.name: Path("工作目录") / port.name for port in node.inputs}
                 outputs = {port.name: port.name for port in node.outputs}
 
-                def check_worker(command, *, cwd, check, env):
+                def check_worker(command, *, cwd, check, env, **kwargs):
                     self.assertEqual(command[1:4], ["-m", "campus_traffic.workflows.serial_stages", stage])
                     self.assertEqual(cwd, ROOT / "src")
                     self.assertEqual(env["PYTHONPATH"], str(cwd))
@@ -124,7 +168,8 @@ class SerialGraphTest(unittest.TestCase):
                     self.assertEqual(request, {k: str(v) for k, v in inputs.items()})
                     Path(command[5]).write_text(json.dumps(outputs), "utf8")
 
-                with patch("subprocess.run", side_effect=check_worker) as worker:
+                with patch.dict(os.environ, CAMPUS_TASK_ROOT=str(ROOT), CAMPUS_RUN_ID="a"*32), \
+                        patch("subprocess.run", side_effect=check_worker) as worker:
                     self.assertEqual(node.run(**inputs), outputs)
                     worker.assert_called_once()
 

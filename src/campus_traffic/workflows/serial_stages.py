@@ -110,6 +110,12 @@ def allocate(root, demand_manifest):
         raise FileExistsError("任务目录已包含其他结果，请使用新目录")
     _publish_task_snapshot(root / "visualization", task)
     validate_snapshot(task)
+    if os.environ.get("CAMPUS_WORKER_CLEANUP") == "1":
+        if workspace() != root or read_json(task / "snapshot.json")["source_run_id"] != root.name:
+            raise ValueError("清理前运行编号校验失败")
+        shutil.rmtree(root)
+        if not any(root.parent.iterdir()):
+            root.parent.rmdir()
     return {"snapshot_manifest": str(task / "snapshot.json"), "storage": str(task)}
 
 

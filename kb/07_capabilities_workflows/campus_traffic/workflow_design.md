@@ -63,7 +63,7 @@
 
 ### 5.2 算法来源与运行条件
 
-复用本仓 S2 需求模型和 [V6 配车](../../../src/campus_traffic/scheduling/calculate_flexible_schedule.py)，使用 FEALPy 4.0.1 与 CGraph 0.1.0。每个计算节点启动独立 Python 进程，共享本任务目录。执行端须提供可信 CAMPUS_TASK_ROOT 和 CAMPUS_RUN_ID。无需 MPI 或 GPU。平台是否支持相同上下文仍需验证。
+复用本仓 S2 需求模型和 [V6 配车](../../../src/campus_traffic/scheduling/calculate_flexible_schedule.py)，使用 FEALPy 4.0.1 与 CGraph 0.1.0。每个计算节点启动独立 Python 进程，共享本任务目录。同步 CGraph 由 N01 从 storage 建立任务上下文。跨执行上下文时须由执行器为各节点提供相同的 CAMPUS_TASK_ROOT 和 CAMPUS_RUN_ID，见[运行说明](../../../nodes/campus_traffic/README.md)。无需 MPI 或 GPU。平台是否支持相同上下文仍需验证。
 
 ### 5.3 关联文档
 
