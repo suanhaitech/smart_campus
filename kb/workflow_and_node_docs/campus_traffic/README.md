@@ -1,15 +1,27 @@
 # 校园交通工作流与计算节点文档
 
-本目录维护校园配车地图工作流设计及其两个计算节点的接口说明。
+四节点串行方案已在本地实现，见[运行说明](../../../nodes/campus_traffic/README.md)。接入现有应用时请使用双节点接口。
 
 ## 工作流文档索引
+
+- [天工标准工作流与节点接口](../../07_capabilities_workflows/campus_traffic/workflow_design.md)
+- [四节点本地验收报告](../../../validations/campus_traffic/README.md)
 
 - [校园配车地图工作流设计](campus_traffic_workflow_design.md)
 
 ## 计算节点文档索引
 
-- [N01 校园交通分析与车辆配置](vehicle_allocation_node.md)
-- [N02 校园地图可视化](map_visualization_node.md)
+### 四节点串行工作流（本地）
+
+- [N01 校园交通数据预处理](preprocessing_node.md)
+- [N02 校园乘车需求预测](demand_prediction_node.md)
+- [N03 校园车辆优化分配](fleet_allocation_node.md)
+- [N04 校园地图可视化](map_visualization_node.md)
+
+### 现有双节点接口
+
+- [原 N01 校园交通分析与车辆配置](vehicle_allocation_node.md)
+- [原 N02 校园地图可视化，复用为 N04](map_visualization_node.md)
 
 ## 关联目录
 

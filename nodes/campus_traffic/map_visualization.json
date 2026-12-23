@@ -33,7 +33,7 @@
       {
         "name": "snapshot_manifest",
         "display_name": "校园交通快照清单",
-        "description": "连接校园交通分析与车辆配置节点输出的 snapshot.json。",
+        "description": "连接校园车辆优化分配或原一体化节点输出的 snapshot.json。",
         "tags": [],
         "dtype": "file",
         "default": null,
@@ -50,7 +50,7 @@
       {
         "name": "storage",
         "display_name": "任务结果目录",
-        "description": "必填的可写任务目录，连接开始节点的存储端口。",
+        "description": "必填的可写任务目录，四节点流程由车辆分配节点传入，双节点流程由开始节点传入。",
         "tags": [],
         "dtype": "file",
         "default": null,

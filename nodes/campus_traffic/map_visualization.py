@@ -18,13 +18,13 @@ class MapVisualization(ExeNodeType):
         DataPort(
             name="snapshot_manifest", display_name="校园交通快照清单", dtype="file",
             semantic_type="campus_traffic_snapshot_manifest",
-            description="连接校园交通分析与车辆配置节点输出的 snapshot.json。",
+            description="连接校园车辆优化分配或原一体化节点输出的 snapshot.json。",
             extensions={"why_no_default": "需要指定一份配车计算结果。"},
         ),
         DataPort(
             name="storage", display_name="任务结果目录", dtype="file",
             semantic_type="task_output_directory",
-            description="必填的可写任务目录，连接开始节点的存储端口。",
+            description="必填的可写任务目录，四节点流程由车辆分配节点传入，双节点流程由开始节点传入。",
             extensions={"why_no_default": "需要指定当前任务的快照与地图标识所在目录。"},
         ),
     )
@@ -36,7 +36,7 @@ class MapVisualization(ExeNodeType):
     @staticmethod
     def run(*, snapshot_manifest=None, storage=None):
         if not storage:
-            raise ValueError("缺少任务结果目录，请连接开始节点的存储端口")
+            raise ValueError("缺少任务结果目录，请连接上游的存储端口")
         try:
             task_dir = Path(storage).resolve(strict=True)
             if not task_dir.is_dir():
@@ -62,5 +62,5 @@ class MapVisualization(ExeNodeType):
             stderr=subprocess.PIPE, text=True, encoding="utf-8",
         )
         if process.returncode:
-            raise RuntimeError(process.stderr.strip() or f"N02 执行失败：{process.returncode}")
+            raise RuntimeError(process.stderr.strip() or f"校园地图可视化执行失败：{process.returncode}")
         return {"description_file": str(task_dir / "description.json")}

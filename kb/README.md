@@ -8,6 +8,9 @@
 kb/
 ├── README.md
 ├── scenario_overview.md
+├── 07_capabilities_workflows/
+│   └── campus_traffic/
+│       └── workflow_design.md
 ├── topics/
 │   ├── README.md
 │   └── campus_traffic/
@@ -19,6 +22,9 @@ kb/
     └── campus_traffic/
         ├── README.md
         ├── campus_traffic_workflow_design.md
+        ├── preprocessing_node.md
+        ├── demand_prediction_node.md
+        ├── fleet_allocation_node.md
         ├── vehicle_allocation_node.md
         └── map_visualization_node.md
 ```
@@ -31,6 +37,7 @@ kb/
 | 专业知识 | [专业知识主题](topics/README.md) | 按专业方向组织知识点 |
 | 共享知识 | [共享知识](shared/README.md) | 收录跨主题复用的模型、算法和基础知识 |
 | 研发文档 | [工作流与计算节点文档](workflow_and_node_docs/README.md) | 说明工作流设计、节点职责和接口 |
+| 天工归档 | [校园交通工作流与节点接口](07_capabilities_workflows/campus_traffic/workflow_design.md) | 关联本地执行图、节点声明和验收证据 |
 
 ## 编写约定
 

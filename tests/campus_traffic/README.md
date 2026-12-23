@@ -37,3 +37,18 @@ python -m unittest discover -s tests/campus_traffic -v
 `reports/non_service_flows.csv`，不计为运力缺口。
 如需读取旧版输入，可在单独进程设置 `CAMPUS_SEMESTER=legacy` 使用第 1 至 18 周、8 个窗口。
 旧版日历仍使用更新后的清洗规则，历史结果应使用原版程序和数据复现。
+
+## 四节点本地验收
+
+在仓库根目录运行[本地入口](run_workflow.py)。它通过 CGraph 加载[四节点执行图](../workflows/campus_traffic_serial.json)。运行成功后，将打印的任务目录粘贴到提示中，与相同七表、参数及种子的双节点基线比对。可选参数见[运行说明](../../nodes/campus_traffic/README.md)。
+
+```powershell
+python tests/campus_traffic/run_workflow.py
+$env:SERIAL_TASK = Read-Host "本次任务目录的完整路径"
+$env:N01_TEST_BASELINE_DIR = (Resolve-Path runs/completed/20261218T040626Z-92b688ae-d6159dcb).Path
+python -m unittest discover -s tests/campus_traffic -p test_serial.py -v
+python tools/export_node_json.py --check
+npm.cmd --prefix src/campus_traffic/campus-map test
+```
+
+未设置 SERIAL_TASK 时跳过全学期文件比对。完整比对会检查清理后的文件集合、快照完整性、站点需求、逐窗口配车、车时、短间隔约束和三个地图切换样例。既有正式画布测试仍针对原应用图，须在后续平台迁移时单独处理。

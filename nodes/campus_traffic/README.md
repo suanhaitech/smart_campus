@@ -2,14 +2,43 @@
 
 节点通过 `from nodes.campus_traffic import catalog` 加载，平台使用同名 JSON 节点定义。
 
+## 四节点本地运行
+
+[工作流与节点接口](../../kb/07_capabilities_workflows/campus_traffic/workflow_design.md) · [本地验收报告](../../validations/campus_traffic/README.md)
+
+在仓库根目录使用已装好项目依赖的 campus-traffic 环境。脚本会自动定位本仓库源码和节点目录。
+
+```powershell
+python tests/campus_traffic/run_workflow.py
+```
+
+默认读取 `src/campus_traffic/configs/application.local.json`。新工作区可复制[示例配置](../../src/campus_traffic/configs/application.example.json)并核对七表路径。每次运行在配置的 `output_root/serial/<运行编号>` 下创建独立目录，启动时打印绝对路径。相对的 output_root 按配置文件所在目录解析。
+
+可用 `--config` 选择其他配置，或用 `--storage` 指定尚不存在的任务目录。显式指定时直接写入该目录，无需再拼接运行编号，已有目录不会被覆盖。
+
+[串行图](../../tests/workflows/campus_traffic_serial.json)由[运行器](../../tests/campus_traffic/run_workflow.py)加载，通过 CGraph 按图执行 N01 → N02 → N03 → N04。每次用独立进程启动，读取版本 2 配置的七份工作簿，沿用 sheet1、S2 和默认配车参数。
+
+| 顺序 | 节点 ID | 输入 | 输出 |
+| --- | --- | --- | --- |
+| N01 | [`campus_traffic.preprocessing`](preprocessing.py) · [JSON](preprocessing.json) | 七表和 storage | preprocessing_manifest |
+| N02 | [`campus_traffic.demand_prediction`](demand_prediction.py) · [JSON](demand_prediction.json) | preprocessing_manifest | demand_manifest |
+| N03 | [`campus_traffic.fleet_allocation`](fleet_allocation.py) · [JSON](fleet_allocation.json) | demand_manifest | snapshot_manifest、storage |
+| N04 | [`campus_traffic.map_visualization`](map_visualization.py) · [JSON](map_visualization.json) | snapshot_manifest、storage | description_file |
+
+前三个节点版本均为 1.0.0，N04 复用 2.0.0。每个节点使用同名的 Python 和 JSON 文件，JSON 由工具导出。各节点自行声明输入输出端口。前三个节点共用[进程调用入口](../../src/campus_traffic/workflows/node_runner.py)。计算、校验和文件交接在 src/campus_traffic/workflows/serial*.py。运行器通过进程环境注入 CAMPUS_TASK_ROOT 和 CAMPUS_RUN_ID，独立于清单端口核验任务归属。只导入图文件不能替代执行端上下文。线上目录共享及环境注入待联调。
+
+控制台显示阶段进度。成功后删除本次专用工作目录并复核九个文件。失败时在任务目录内查看 `_campus_traffic/<run_id>/logs/pipeline.log`（若已开始计算），修正后换新目录重跑。失败目录可能含班级数据，仅限本地排查。回退时使用下方双节点样例及原命令。
+
+## 双节点兼容入口
+
 | 节点 | ID | 版本 | 产物 |
 | --- | --- | --- | --- |
-| N01 校园交通分析与车辆配置 | `campus_traffic.vehicle_allocation` | `3.0.0` | 本次运行的 8 个地图快照文件 |
-| N02 校园地图可视化 | `campus_traffic.map_visualization` | `2.0.0` | 交互地图标识 `description.json` |
+| N01 校园交通分析与车辆配置 | [`campus_traffic.vehicle_allocation`](vehicle_allocation.py) · [JSON](vehicle_allocation.json) | `3.0.0` | 本次运行的 8 个地图快照文件 |
+| N02 校园地图可视化 | [`campus_traffic.map_visualization`](map_visualization.py) · [JSON](map_visualization.json) | `2.0.0` | 交互地图标识 `description.json` |
 
 修改节点类后，在仓库根目录运行 `python tools/export_node_json.py --clean` 重新生成节点定义，并用 `python tools/export_node_json.py --check` 检查同步情况。运行环境使用项目声明的 `cgraph==0.1.0`。
 
-## 平台工作流
+## 原双节点平台工作流
 
 「智慧校园交通」应用使用[校园交通工作流](../../workflows/2127935765332758528/graph.json)。自建画布可对照[联调样例](../../tests/workflows/campus_traffic_map.json)接线。
 

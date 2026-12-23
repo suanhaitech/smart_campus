@@ -1,0 +1,99 @@
+{
+  "id": "campus_traffic.fleet_allocation",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "校园车辆优化分配",
+    "description": "按直达线路均分需求，执行 V6 配车和跨阶段校验，发布完整地图快照。",
+    "category": "optimization.result",
+    "tags": [
+      "campus-traffic",
+      "fleet-allocation",
+      "genetic-algorithm",
+      "v6"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "demand_manifest",
+        "display_name": "需求清单",
+        "description": "当前运行的阶段清单，关联已校验的数据文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "campus_traffic_demand_manifest",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须连接本次运行的上游清单。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "snapshot_manifest",
+        "display_name": "校园交通快照清单",
+        "description": "本次完成运行的 snapshot.json，可连到校园地图可视化节点。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "campus_traffic_snapshot_manifest",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "storage",
+        "display_name": "任务结果目录",
+        "description": "本次运行独占的任务根目录。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "task_output_directory",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "按任务隔离中间文件和最终快照。"
+        }
+      }
+    ],
+    "source": "campus_traffic.fleet_allocation",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": [
+      "solver"
+    ],
+    "physics_domains": [
+      "general"
+    ]
+  }
+}

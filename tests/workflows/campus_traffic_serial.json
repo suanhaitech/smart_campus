@@ -1,0 +1,169 @@
+{
+  "graph": {
+    "__type__": "Graph",
+    "uid": 5,
+    "starters": [
+      1
+    ],
+    "exposes": {
+      "__type__": "VariableGetItemExpr",
+      "target": 4,
+      "index": {
+        "__type__": "ConstExpr",
+        "value": "description_file"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "__type__": "Execute",
+      "uid": 1,
+      "source": "campus_traffic.preprocessing",
+      "args": [],
+      "kwargs": {
+        "course_schedule": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "course_schedule"
+          }
+        },
+        "student_data": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "student_data"
+          }
+        },
+        "locations": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "locations"
+          }
+        },
+        "road_nodes": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "road_nodes"
+          }
+        },
+        "road_edges": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "road_edges"
+          }
+        },
+        "xiaobai_stops": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "xiaobai_stops"
+          }
+        },
+        "route_table": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "route_table"
+          }
+        },
+        "storage": {
+          "__type__": "VariableGetItemExpr",
+          "target": 0,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "storage"
+          }
+        }
+      },
+      "links": []
+    },
+    {
+      "__type__": "Execute",
+      "uid": 2,
+      "source": "campus_traffic.demand_prediction",
+      "args": [],
+      "kwargs": {
+        "preprocessing_manifest": {
+          "__type__": "VariableGetItemExpr",
+          "target": 1,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "preprocessing_manifest"
+          }
+        }
+      },
+      "links": []
+    },
+    {
+      "__type__": "Execute",
+      "uid": 3,
+      "source": "campus_traffic.fleet_allocation",
+      "args": [],
+      "kwargs": {
+        "demand_manifest": {
+          "__type__": "VariableGetItemExpr",
+          "target": 2,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "demand_manifest"
+          }
+        }
+      },
+      "links": []
+    },
+    {
+      "__type__": "Execute",
+      "uid": 4,
+      "source": "campus_traffic.map_visualization",
+      "args": [],
+      "kwargs": {
+        "snapshot_manifest": {
+          "__type__": "VariableGetItemExpr",
+          "target": 3,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "snapshot_manifest"
+          }
+        },
+        "storage": {
+          "__type__": "VariableGetItemExpr",
+          "target": 3,
+          "index": {
+            "__type__": "ConstExpr",
+            "value": "storage"
+          }
+        }
+      },
+      "links": []
+    }
+  ],
+  "edges": [
+    {
+      "source": 1,
+      "sourcePort": null,
+      "target": 2
+    },
+    {
+      "source": 2,
+      "sourcePort": null,
+      "target": 3
+    },
+    {
+      "source": 3,
+      "sourcePort": null,
+      "target": 4
+    }
+  ],
+  "subgraphs": {}
+}

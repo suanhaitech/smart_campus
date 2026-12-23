@@ -57,17 +57,27 @@ def build_visualization_stage(inputs, run_dir, parameters):
     return Stage('visualization',(sys.executable,'-m','campus_traffic.visualization.command_line','prepare','--parameters',str(parameters),'--output-dir',str(output)),run_dir,(*inputs.paths,parameters),tuple(output/name for name in SNAPSHOT_FILES))
 
 
-def build_application_stage_plan(config,run_dir,*,include_convergence_plot=True):
-    from dataclasses import replace
-    from campus_traffic.visualization.read_visualization_inputs import VisualizationInputs
-    base=run_dir/'base_data';demand=run_dir/'demand';schedule=run_dir/'scheduling'
-    scenario=config.snapshot()['scenario']
+def write_demand_parameters(config, run_dir, scenario):
+    demand = run_dir / 'demand'
     write_json(demand/'parameters/model.json',config.model.snapshot())
     write_json(demand/'parameters'/f'{config.scenario.id}.json',scenario)
+
+
+def write_schedule_parameters(config, run_dir):
+    from campus_traffic.visualization.read_visualization_inputs import VisualizationInputs
+    base=run_dir/'base_data';demand=run_dir/'demand';schedule=run_dir/'scheduling'
     parameters={'demand_run':'../demand','preprocessing_run':'../base_data','scenario_id':config.scenario.id,'route_table':str(config.route_table),'scheduling':config.scheduling.snapshot()}
     write_json(schedule/'parameters/scheduling.json',parameters)
     inputs=VisualizationInputs(base,demand/'scenarios'/config.scenario.id,schedule,config.scenario.id,config.scheduling.allocation_method,run_dir.name)
     write_json(run_dir/'parameters/visualization.json',inputs.snapshot(run_dir))
+    return inputs
+
+
+def build_application_stage_plan(config,run_dir,*,include_convergence_plot=True):
+    from dataclasses import replace
+    base=run_dir/'base_data';demand=run_dir/'demand';schedule=run_dir/'scheduling'
+    write_demand_parameters(config, run_dir, config.snapshot()['scenario'])
+    inputs = write_schedule_parameters(config, run_dir)
     stages=(*build_stage_plan(config.preprocessing,base),build_demand_stage(config,base,demand),
             *build_scheduling_stage_plan(config,schedule,include_convergence_plot=include_convergence_plot),
             build_visualization_stage(inputs,run_dir,run_dir/'parameters/visualization.json'))

@@ -24,8 +24,17 @@ workflow_and_node_docs/
 
 ## 计算节点文档索引
 
-- [N01 校园交通分析与车辆配置](campus_traffic/vehicle_allocation_node.md)
-- [N02 校园地图可视化](campus_traffic/map_visualization_node.md)
+### 四节点串行设计（待实现）
+
+- [N01 校园交通数据预处理](campus_traffic/preprocessing_node.md)
+- [N02 校园乘车需求预测](campus_traffic/demand_prediction_node.md)
+- [N03 校园车辆优化分配](campus_traffic/fleet_allocation_node.md)
+- [N04 校园地图可视化](campus_traffic/map_visualization_node.md)
+
+### 现有双节点接口
+
+- [原 N01 校园交通分析与车辆配置](campus_traffic/vehicle_allocation_node.md)
+- [原 N02 校园地图可视化，复用为 N04](campus_traffic/map_visualization_node.md)
 
 ## 关联目录
 

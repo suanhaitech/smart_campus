@@ -1,0 +1,84 @@
+{
+  "id": "campus_traffic.demand_prediction",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "校园乘车需求预测",
+    "description": "读取预处理清单，按 S2 情景估计起讫点和站点需求。",
+    "category": "result.metric",
+    "tags": [
+      "campus-traffic",
+      "boarding-demand",
+      "station",
+      "s2"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "preprocessing_manifest",
+        "display_name": "预处理清单",
+        "description": "当前运行的阶段清单，关联已校验的数据文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "campus_traffic_preprocessing_manifest",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须连接本次运行的上游清单。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "demand_manifest",
+        "display_name": "需求清单",
+        "description": "当前运行的阶段清单，关联已校验的数据文件。",
+        "tags": [],
+        "dtype": "file",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "campus_traffic_demand_manifest",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "必须连接本次运行的上游清单。"
+        }
+      }
+    ],
+    "source": "campus_traffic.demand_prediction",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": [
+      "compute"
+    ],
+    "physics_domains": [
+      "general"
+    ]
+  }
+}

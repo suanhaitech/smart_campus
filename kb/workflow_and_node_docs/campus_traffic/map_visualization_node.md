@@ -1,24 +1,45 @@
-# N02 校园地图可视化
+# N04 校园地图可视化
 
-N02 在 N01 完成后检查当前任务根目录的地图快照，并写入前端识别交互地图所需的标识。教学周、星期、时段与线路在结果页选择。节点 ID 为 `campus_traffic.map_visualization`，版本为 `2.0.0`。 [Python 实现](../../../nodes/campus_traffic/map_visualization.py) · [节点定义](../../../nodes/campus_traffic/map_visualization.json)
+**四节点设计中复用现有双节点的 N02**　[工作流设计](campus_traffic_workflow_design.md) · [上游 N03](fleet_allocation_node.md)
 
-## 平台端口
+[标准节点接口](../../07_capabilities_workflows/campus_traffic/map_visualization_node.md) · [本地验收](../../../validations/campus_traffic/README.md)
 
-| 方向 | 端口名 | 类型 | 连接和用途 |
+## 功能说明
+
+校验当前任务已完成的地图快照，发布平台识别交互地图所需的标识。用户打开结果页后可以切换教学周、星期、时段和线路，无需重新调度。
+
+节点 ID 为 `campus_traffic.map_visualization`，版本 `2.0.0`，分类 `result.visualization`。[Python 实现](../../../nodes/campus_traffic/map_visualization.py) · [节点定义](../../../nodes/campus_traffic/map_visualization.json) · [快照校验](../../../src/campus_traffic/visualization/validate_snapshot.py)
+
+## 属性
+
+| 属性标题 | 端口名 | 类型 | 默认值与要求 |
 | --- | --- | --- | --- |
-| 输入 | `snapshot_manifest` | file | 连接 N01 同名输出。可传当前任务根目录中 `snapshot.json` 的绝对路径或相对路径 |
-| 输入 | `storage` | file | 连接开始节点的存储端口，与 N01 共用同一任务目录 |
-| 输出 | `description_file` | file | 返回 `<storage>/description.json` 的绝对路径，作为工作流结果 |
+| 校园交通快照清单 | `snapshot_manifest` | `file` | 必填，无默认值。传入本任务根目录 `snapshot.json` 的绝对路径或相对路径 |
+| 任务结果目录 | `storage` | `file` | 必填，无默认值。传入当前任务可写根目录 |
 
-节点校验清单和七个配套文件的路径、大小、SHA-256、数据版本及站点与线路引用关系。校验通过后原子写入 `{"type":"campus-map"}`。新任务校验失败时会报告错误，结果目录中不会出现成功标识。在同一份有效快照上重复运行会得到相同的标识。 [快照校验](../../../src/campus_traffic/visualization/validate_snapshot.py)
+四节点方案中两个输入均由 N03 提供。现有双节点工作流中，清单由[一体化计算节点](vehicle_allocation_node.md)提供，目录由开始节点提供。两种接线都要求清单解析后位于本任务根目录。
 
-## 用户打开结果时
+## 输出
 
-平台根据当前 `task_id` 读取标识和快照，在结果页绘制地图。用户选择时段或线路后，网页更新车辆数、线路和站点。文件名及示例数据见[前端接入说明](../../../src/campus_traffic/campus-map/README.md)。平台工作流接线见[节点使用说明](../../../nodes/campus_traffic/README.md)。
+| 输出标题 | 端口名 | 类型 | 用途 |
+| --- | --- | --- | --- |
+| 校园地图标识 | `description_file` | `file` | 返回 `<storage>/description.json` 的绝对路径，连接工作流结束端口 |
 
-如需为报告导出一张图片，可在仓库根目录激活 `campus-traffic` 环境，将下例的两个路径替换为实际路径。输出 PNG 可放在任务目录以外。
+校验清单、七个配套文件的路径、大小、SHA-256、版本及站点与线路引用。校验通过后原子写入 `{"type":"campus-map"}`。重复执行应得到相同标识。若文件被篡改或引用其他任务，应报错并保持已发布的有效标识不变。此节点只处理完整快照，运行中预览需另行接入。
+
+## 交互验收
+
+按 `task_id` 加载地图，读取 `metadata.default_event` 初始化选择，按 `教学周|星期|窗口开始时间` 关联需求与配车。以下为秋季算例，不应写死在页面中。
+
+| 教学周与星期 | 服务窗口 | 1 号线 | 2 号线 | 3 号线 |
+| --- | --- | ---: | ---: | ---: |
+| 第 2 周周一 | 07:30–08:00 | 9 | 11 | 10 |
+| 第 2 周周一 | 09:40–10:10 | 5 | 15 | 10 |
+| 第 18 周周五 | 22:05–22:35 | 4 | 5 | 4 |
+
+切换线路应同步更新配车数与高亮站点。兼容旧任务日历，详见[前端接入说明](../../../src/campus_traffic/campus-map/README.md)。如需离线预览，可在仓库根目录单独导出 PNG，图片不计入平台交付文件。
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path src).Path
-python -m campus_traffic.visualization.render_map_preview "<任务根目录>" "<图片输出路径>.png" --week 1 --day-of-week 1 --window-start 09:40 --line 2
+python -m campus_traffic.visualization.render_map_preview "<任务根目录>" "<图片输出路径>.png" --week 2 --day-of-week 1 --window-start 09:40 --line 2
 ```
