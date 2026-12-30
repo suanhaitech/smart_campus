@@ -4,6 +4,8 @@
 - 分类　`optimization.result`
 - [端口声明](../../../../nodes/course_scheduling/course_timetable_export_node.json) · [节点实现](../../../../nodes/course_scheduling/course_timetable_export.py)
 
+相关知识　[教室分配与距离代价](../../../topics/course_scheduling/06_教室分配与距离代价.md) · [授课学时与课表验收](../../../topics/course_scheduling/07_授课学时与课表验收.md)
+
 ## 功能说明
 
 使用 N05 返回的课次安排分配具体教室，再从同一份授课明细生成课表和教师任务回填。入口为 [TimetableV3.output_result_from_decoded](../../../../src/course_scheduling/timetable_v3.py)。此节点不会重新解码 `optimal_sol`。

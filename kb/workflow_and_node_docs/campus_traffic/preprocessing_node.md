@@ -2,7 +2,11 @@
 
 **本地已注册 · 待平台联调**　[工作流设计](campus_traffic_workflow_design.md) · [下游 N02](demand_prediction_node.md)
 
-[标准节点接口](../../07_capabilities_workflows/campus_traffic/preprocessing_node.md) · [本地验收](../../../validations/campus_traffic/README.md)
+[本地验收](../../../validations/campus_traffic/README.md)
+
+**相关知识**　[场景边界](../../topics/campus_traffic/01_校园接驳交通的场景与问题边界.md) · [数据预处理](../../topics/campus_traffic/02_业务驱动的校园交通数据预处理.md)
+
+**算例与方法**　[路网与最短路径](../../topics/campus_traffic/08_校园道路网络的图结构建模与最短路径计算.md) · [课程出行链](../../topics/campus_traffic/09_课程驱动的校园出行链建模.md)
 
 ## 功能说明
 

@@ -4,6 +4,8 @@
 - 分类　`optimization.algorithm`
 - [端口声明](../../../../nodes/course_scheduling/course_scheduling_repair_node.json) · [节点实现](../../../../nodes/course_scheduling/course_scheduling_repair.py)
 
+相关知识　[资源占用与冲突计数](../../../topics/course_scheduling/03_资源占用与冲突计数.md) · [冲突修复与不可行性诊断](../../../topics/course_scheduling/05_冲突修复与不可行性诊断.md)
+
 ## 功能说明
 
 [RepairEngine.repair](../../../../src/course_scheduling/repair_engine.py) 将单元编码展开为课次安排，先处理有关联的冲突，再尝试逐个移动剩余冲突课次。最终保留可复查的日期、起点和冲突证据。

@@ -4,6 +4,8 @@
 - 分类　`optimization.algorithm`
 - [端口声明](../../../../nodes/course_scheduling/course_scheduling_algorithm_node.json) · [节点实现](../../../../nodes/course_scheduling/course_scheduling_algorithm.py)
 
+相关知识　[资源占用与冲突计数](../../../topics/course_scheduling/03_资源占用与冲突计数.md) · [课表编码与优化求解](../../../topics/course_scheduling/04_课表编码与优化求解.md)
+
 ## 功能说明
 
 构造 [TimetableV3](../../../../src/course_scheduling/timetable_v3.py)，使用 FEALPy 初始化种群，由 [HybridCrossoverKangarooEscapeOpt](../../../../src/course_scheduling/kangaroo_escape_opt.py) 搜索适应度更小的编码。返回本次运行找到的最好候选，仍可能包含硬冲突。

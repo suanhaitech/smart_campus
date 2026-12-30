@@ -5,6 +5,7 @@
 - 适用版本　[六节点 Python 示例](../../../tests/course_scheduling/course_scheduling_example.py)，节点声明 `1.0.0`
 - 计算包　[src.course_scheduling](../../../src/course_scheduling/README.md)
 - 配套文档　[节点索引](compute_nodes/README.md) · [工作流图](course_scheduling_workflow.svg)
+- 专业知识　[七篇知识点与阅读顺序](../../topics/course_scheduling/README.md) · [复算两课案例](../../topics/course_scheduling/README.md#复算两课案例)
 - 核对日期　2026-12-30
 
 > **接线差异**　仓库[归档图](../../../workflows/2129763580420165632/graph.json)直接把求解器的 `optimal_sol` 接到输出课表。当前接口要求先修复冲突，再由 N05 提供 `scheduling` 和 `repair_result`。本文描述六节点代码路径，归档图尚未同步。

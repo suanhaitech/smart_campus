@@ -4,7 +4,6 @@
 
 ## 工作流文档索引
 
-- [天工标准工作流与节点接口](../../07_capabilities_workflows/campus_traffic/workflow_design.md)
 - [四节点本地验收报告](../../../validations/campus_traffic/README.md)
 
 - [校园配车地图工作流设计](campus_traffic_workflow_design.md)
@@ -25,8 +24,8 @@
 
 ## 关联目录
 
+- [校园交通专业知识](../../topics/campus_traffic/README.md)按需查阅需求、约束及算例。
 - [工作流与计算节点文档](../README.md)
-- [校园交通专业知识](../../topics/campus_traffic/README.md)
 - [校园配车地图工作流验证与验收报告](../../../validations/campus_traffic_map_validation_acceptance_report.md)
 
 ## 规范与验证

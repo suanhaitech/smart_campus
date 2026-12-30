@@ -4,7 +4,9 @@
 
 面向湘潭大学小白车，在给定车队和三条固定线路的条件下，按教学周、星期和服务窗口确定各线投入车辆数。用户可在同一张地图上对照站点需求、线路运力和缺口。模型估计尚未经过实测客流验证，输出不含逐车班次、实时定位或换乘路径。
 
-[天工工作流设计归档](../../07_capabilities_workflows/campus_traffic/workflow_design.md) · [本地验收报告](../../../validations/campus_traffic/README.md) · [本地串行样例](../../../tests/workflows/campus_traffic_serial.json) · [运行和回退说明](../../../nodes/campus_traffic/README.md)
+[专业知识索引](../../topics/campus_traffic/README.md) · [本地验收报告](../../../validations/campus_traffic/README.md) · [本地串行样例](../../../tests/workflows/campus_traffic_serial.json) · [运行和回退说明](../../../nodes/campus_traffic/README.md)
+
+**相关知识**　[场景边界](../../topics/campus_traffic/01_校园接驳交通的场景与问题边界.md) · [分层建模](../../topics/campus_traffic/04_需求驱动的校园交通调度分层建模/README.md) · [V6 弹性配置](../../topics/campus_traffic/07_基于服务保障的弹性车辆配置.md)
 
 ## 一、现状与目标
 

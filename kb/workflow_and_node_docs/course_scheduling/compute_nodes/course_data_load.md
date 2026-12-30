@@ -4,6 +4,8 @@
 - 分类　`optimization.algorithm`
 - [端口声明](../../../../nodes/course_scheduling/course_data_load_node.json) · [节点实现](../../../../nodes/course_scheduling/course_data_load.py)
 
+相关知识　[教学任务与排课单元](../../../topics/course_scheduling/01_教学任务与排课单元.md) · [教学周编排与实训避让](../../../topics/course_scheduling/02_教学周编排与实训避让.md)
+
 ## 功能说明
 
 从同一个加载器构造课程模板、固定课、实训区间和时间配置，保留建模与回填仍要使用的原始数据。

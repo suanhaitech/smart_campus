@@ -2,7 +2,11 @@
 
 **四节点设计中复用现有双节点的 N02**　[工作流设计](campus_traffic_workflow_design.md) · [上游 N03](fleet_allocation_node.md)
 
-[标准节点接口](../../07_capabilities_workflows/campus_traffic/map_visualization_node.md) · [本地验收](../../../validations/campus_traffic/README.md)
+[本地验收](../../../validations/campus_traffic/README.md)
+
+**相关知识**　[场景边界](../../topics/campus_traffic/01_校园接驳交通的场景与问题边界.md) · [乘车需求](../../topics/campus_traffic/03_从活动OD到潜在乘车需求.md) · [分层建模](../../topics/campus_traffic/04_需求驱动的校园交通调度分层建模/README.md) · [V6 弹性配置](../../topics/campus_traffic/07_基于服务保障的弹性车辆配置.md)
+
+**算例与方法**　[服务水平](../../topics/campus_traffic/13_校园接驳交通服务水平评价.md) · [时空可视化](../../topics/campus_traffic/14_校园交通时空数据的地图可视化.md)
 
 ## 功能说明
 

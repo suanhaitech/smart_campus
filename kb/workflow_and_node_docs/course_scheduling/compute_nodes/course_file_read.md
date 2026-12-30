@@ -4,6 +4,8 @@
 - 分类　`optimization.algorithm`
 - [端口声明](../../../../nodes/course_scheduling/course_file_read_node.json) · [节点实现](../../../../nodes/course_scheduling/course_file_read.py)
 
+相关知识　[教学任务与排课单元](../../../topics/course_scheduling/01_教学任务与排课单元.md)
+
 ## 功能说明
 
 [SchoolCourseLoader](../../../../src/course_scheduling/school_course_loader.py) 读取教务数据，按课程分组、解析课型与教师顺序、生成有序授课阶段，最后把标准化课程表挂到加载器上。此处不排时间，也不写中间工作簿。

@@ -17,6 +17,7 @@ from nodes.course_scheduling.course_data_load import CourseDataLoadNode
 from nodes.course_scheduling.course_file_read import CourseFileReadNode
 from nodes.course_scheduling.course_problem_build import CourseProblemBuildNode
 from nodes.course_scheduling.course_scheduling_algorithm import CourseSchedulingAlgorithmNode
+from nodes.course_scheduling.course_scheduling_repair import CourseSchedulingRepairNode
 from nodes.course_scheduling.course_timetable_export import CourseTimetableExportNode
 
 
@@ -35,10 +36,7 @@ def main(storage=REPO_ROOT / "results"):
     )
 
     load_node = CourseDataLoadNode.construct()
-    load_node.subs(
-        load=read_node["load"],
-        dataset_path=str(data_dir / "report_test_dataset.xlsx"),
-    )
+    load_node.subs(load=read_node["load"])
     read_node.link(load_node)
 
     problem_node = CourseProblemBuildNode.construct()
@@ -48,18 +46,25 @@ def main(storage=REPO_ROOT / "results"):
     algorithm_node = CourseSchedulingAlgorithmNode.construct()
     algorithm_node.subs(
         options=problem_node["options"],
-        population_size=100,
-        max_iterations=1000,
+        population_size=300,
+        max_iterations=3000,
     )
     problem_node.link(algorithm_node)
 
-    export_node = CourseTimetableExportNode.construct()
-    export_node.subs(
+    repair_node = CourseSchedulingRepairNode.construct()
+    repair_node.subs(
         scheduling=algorithm_node["scheduling"],
         optimal_sol=algorithm_node["optimal_sol"],
+    )
+    algorithm_node.link(repair_node)
+
+    export_node = CourseTimetableExportNode.construct()
+    export_node.subs(
+        scheduling=repair_node["scheduling"],
+        repair_result=repair_node["repair_result"],
         storage=str(storage),
     )
-    algorithm_node.link(export_node)
+    repair_node.link(export_node)
 
     graph = cgraph.graph(
         [read_node],

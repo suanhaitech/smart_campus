@@ -4,6 +4,8 @@
 - 分类　`optimization.algorithm`
 - [端口声明](../../../../nodes/course_scheduling/course_problem_build_node.json) · [节点实现](../../../../nodes/course_scheduling/course_problem_build.py)
 
+相关知识　[教学周编排与实训避让](../../../topics/course_scheduling/02_教学周编排与实训避让.md) · [资源占用与冲突计数](../../../topics/course_scheduling/03_资源占用与冲突计数.md) · [教室分配与距离代价](../../../topics/course_scheduling/06_教室分配与距离代价.md)
+
 ## 功能说明
 
 以 N02 的 `course_data`（`any`，字典）为唯一输入。先分配授课周，再构造排课单元、课次和资源关系，输出 `options`（`any`，[TimetableOptions](../../../../src/course_scheduling/timetable_options.py)）。求解器随后选择周内上课日和起始节次，具体教室留到 N06 分配。

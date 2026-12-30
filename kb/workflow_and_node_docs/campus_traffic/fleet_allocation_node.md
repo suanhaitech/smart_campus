@@ -2,7 +2,11 @@
 
 **本地已注册 · 待平台联调**　[工作流设计](campus_traffic_workflow_design.md) · [上游 N02](demand_prediction_node.md) · [下游 N04](map_visualization_node.md)
 
-[标准节点接口](../../07_capabilities_workflows/campus_traffic/fleet_allocation_node.md) · [本地验收](../../../validations/campus_traffic/README.md)
+[本地验收](../../../validations/campus_traffic/README.md)
+
+**相关知识**　[乘车需求](../../topics/campus_traffic/03_从活动OD到潜在乘车需求.md) · [分层建模](../../topics/campus_traffic/04_需求驱动的校园交通调度分层建模/README.md) · [精确求解](../../topics/campus_traffic/05_有限车队车辆配置的精确求解.md) · [满编遗传算法](../../topics/campus_traffic/06_有限车队车辆配置的遗传算法求解.md) · [V6 弹性配置](../../topics/campus_traffic/07_基于服务保障的弹性车辆配置.md)
+
+**算例与方法**　[OD 直达分配](../../topics/campus_traffic/11_基于有向线路可达性的OD需求分配.md) · [线路运力](../../topics/campus_traffic/12_固定线路的理论运力与有效运力建模.md) · [服务水平](../../topics/campus_traffic/13_校园接驳交通服务水平评价.md) · [时空可视化](../../topics/campus_traffic/14_校园交通时空数据的地图可视化.md)
 
 ## 功能说明
 

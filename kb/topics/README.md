@@ -18,7 +18,10 @@ topics/
 
 ## 主题索引
 
-- [校园交通](campus_traffic/README.md)
+| 主题 | 知识点数 | 范围 |
+| --- | ---: | --- |
+| [排课系统](course_scheduling/README.md) | 7 | 从教学任务与时间约束到排课优化、场地落实和学时验收 |
+| [校园交通](campus_traffic/README.md) | 14 | 从课表、路网与就餐情景推导需求，完成直达分配、车辆优化、服务评价与地图复核 |
 
 ## 关联目录
 
