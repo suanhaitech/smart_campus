@@ -5,7 +5,7 @@
   "kind": "execute",
   "meta": {
     "display_name": "输出课表",
-    "description": "将最佳排课解导出为教师课表 Excel 和 JSON 文件。",
+    "description": "导出课程、教师和班级课表、任务回填及修复报告，返回教师课表 Excel 和 JSON 文件。",
     "category": "optimization.result",
     "tags": [
       "course scheduling",
@@ -33,7 +33,7 @@
       {
         "name": "scheduling",
         "display_name": "排课模型",
-        "description": "执行排课算法节点输出的 TimetableV3 对象。",
+        "description": "修复排课冲突节点传递的原 TimetableV3 对象。",
         "tags": [],
         "dtype": "any",
         "default": null,
@@ -48,20 +48,20 @@
         }
       },
       {
-        "name": "optimal_sol",
-        "display_name": "最优解",
-        "description": "执行排课算法节点输出的最佳排课解。",
+        "name": "repair_result",
+        "display_name": "修复结果",
+        "description": "修复排课冲突节点输出的课次时间、冲突统计和修复失败明细。",
         "tags": [],
-        "dtype": "tensor",
+        "dtype": "any",
         "default": null,
         "minimum": null,
         "maximum": null,
         "max_length": null,
         "items": [],
-        "semantic_type": "float",
+        "semantic_type": "none",
         "unit": null,
         "extensions": {
-          "why_no_default": "需要本次求解得到的最佳排课解。"
+          "why_no_default": "课表和报告需要使用同一次修复的结果。"
         }
       },
       {

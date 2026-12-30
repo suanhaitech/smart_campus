@@ -4,9 +4,6 @@ from pathlib import Path
 from cgraph.library import DataPort, ExeNodeType
 
 
-DEFAULT_DATASET_NAME = "report_test_dataset.xlsx"
-
-
 class CourseDataLoadNode(ExeNodeType):
     id = "course_scheduling.CourseDataLoadNode"
     version = "1.0.0"
@@ -23,14 +20,6 @@ class CourseDataLoadNode(ExeNodeType):
             semantic_type="none",
             description="CourseFileReadNode 输出的 SchoolCourseLoader 对象。",
             extensions={"why_no_default": "必须接收文件读取节点的 load 输出。"},
-        ),
-        DataPort(
-            name="dataset_path",
-            display_name="课程数据集",
-            dtype="string",
-            default=DEFAULT_DATASET_NAME,
-            semantic_type="none",
-            description="课程数据集的文件路径，默认使用仓库自带的数据集。",
         ),
     )
 
@@ -51,7 +40,7 @@ class CourseDataLoadNode(ExeNodeType):
     }
 
     @staticmethod
-    def run(load, dataset_path: str = DEFAULT_DATASET_NAME) -> dict[str, dict[str, object]]:
+    def run(load) -> dict[str, dict[str, object]]:
         """用已加载的业务表格和课程数据集准备 course_data。"""
         project_root = str(Path(__file__).resolve().parents[2])
         if project_root not in sys.path:
@@ -71,9 +60,7 @@ class CourseDataLoadNode(ExeNodeType):
             slots_per_day=10,
             global_forbidden=[(1, 6), (1, 7)],
         )
-        if dataset_path == DEFAULT_DATASET_NAME:
-            dataset_path = str(Path(project_root) / "src" / "course_scheduling" / dataset_path)
-        templates = CourseDataLoader(dataset_path).load()
+        templates = CourseDataLoader(load.canonical_df).load()
 
         data = {
             "teacher_task_path": load.teacher_task_path,

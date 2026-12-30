@@ -48,6 +48,9 @@ class CourseTemplate:
     preferred_days_slots: Optional[List[Tuple[int, int]]] = None
     forbidden_days_slots: Optional[List[Tuple[int, int]]] = None
 
+    teaching_class: Optional[str] = None
+    main_teaching_class: Optional[str] = None
+
     def __post_init__(self):
 
         # ----------------------------

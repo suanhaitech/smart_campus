@@ -27,7 +27,7 @@ class CourseSchedulingAlgorithmNode(ExeNodeType):
             display_name="种群规模",
             dtype="int",
             semantic_type="int",
-            description="参与优化的个体数量，必须是至少为 12 的偶数。",
+            description="参与优化的个体数量，必须是至少为 50 的偶数。",
             default=100,
             minimum=50,
         ),
@@ -62,7 +62,7 @@ class CourseSchedulingAlgorithmNode(ExeNodeType):
             display_name="排课模型",
             dtype="any",
             semantic_type="none",
-            description="供输出课表节点解码最优解和分配教室的 TimetableV3 对象。",
+            description="供修复排课冲突和输出课表使用的 TimetableV3 对象。",
         ),
     )
 

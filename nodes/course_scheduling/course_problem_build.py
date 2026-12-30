@@ -69,7 +69,7 @@ class CourseProblemBuildNode(ExeNodeType):
             teacher_task_file=course_data["teacher_task_path"],
         ).build()
 
-        return TimetableOptions(
+        options = TimetableOptions(
             templates=templates,
             problem=problem,
             weeks=config.weeks,
@@ -113,3 +113,4 @@ class CourseProblemBuildNode(ExeNodeType):
             w_preferred=50,
         )
 
+        return {"options": options}

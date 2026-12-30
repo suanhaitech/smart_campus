@@ -1,7 +1,8 @@
 from dataclasses import dataclass
-from typing import Optional, Dict, List, Optional
+from typing import Dict, List, Optional
 from fealpy.backend import backend_manager as bm
 from fealpy.backend import TensorLike
+
 
 @dataclass(frozen=True)
 class TimetableOptions:
@@ -69,6 +70,8 @@ class TimetableOptions:
     session_k_of_var: Optional[TensorLike] = None
 
     problem: Optional[object] = None
+
+    include_preferences: bool = True
 
     def __post_init__(self):
 

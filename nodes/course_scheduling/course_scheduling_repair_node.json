@@ -1,0 +1,109 @@
+{
+  "id": "course_scheduling.CourseSchedulingRepairNode",
+  "factory": "Execute",
+  "version": "1.0.0",
+  "kind": "execute",
+  "meta": {
+    "display_name": "修复排课冲突",
+    "description": "按课次修复最优解中的排课冲突，输出修复结果和原排课模型。",
+    "category": "optimization.algorithm",
+    "tags": [
+      "course scheduling",
+      "repair"
+    ],
+    "icon": null,
+    "receive": [
+      {
+        "name": "upstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "send": [
+      {
+        "name": "downstream",
+        "display_name": "",
+        "description": "",
+        "tags": []
+      }
+    ],
+    "inputs": [
+      {
+        "name": "scheduling",
+        "display_name": "排课模型",
+        "description": "执行排课算法节点输出的 TimetableV3 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要本次求解使用的排课模型。"
+        }
+      },
+      {
+        "name": "optimal_sol",
+        "display_name": "最优解",
+        "description": "优化器返回的最优解 optimizer.gbest。",
+        "tags": [],
+        "dtype": "tensor",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "float",
+        "unit": null,
+        "extensions": {
+          "why_no_default": "需要本次求解得到的最佳排课解。"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "scheduling",
+        "display_name": "排课模型",
+        "description": "原样传递本次求解使用的 TimetableV3 对象。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {}
+      },
+      {
+        "name": "repair_result",
+        "display_name": "修复结果",
+        "description": "包含修复后的课次时间、冲突统计和修复失败明细。",
+        "tags": [],
+        "dtype": "any",
+        "default": null,
+        "minimum": null,
+        "maximum": null,
+        "max_length": null,
+        "items": [],
+        "semantic_type": "none",
+        "unit": null,
+        "extensions": {}
+      }
+    ],
+    "source": "course_scheduling.CourseSchedulingRepairNode",
+    "params_schema": {},
+    "ui_schema": {}
+  },
+  "runtime_hints": {},
+  "extensions": {
+    "semantic_role": "compute",
+    "physics_domains": "general",
+    "constraints": {}
+  }
+}

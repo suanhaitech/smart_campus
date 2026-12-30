@@ -1,20 +1,10 @@
-import os
 from pathlib import Path
 import pandas as pd
 
+from src.course_scheduling.table_io import read_table, resolve_table_path
+
 BASE_DIR = Path(__file__).resolve().parent
 
-def export_courses_canonical_debug(
-    self,
-    ordered_units,
-    output_path=None
-):
-
-    if output_path is None:
-        output_path = (
-            Path(__file__).resolve().parent /
-            "courses_canonical_debug-1.xlsx"
-        )
 
 class SchoolCourseLoader:
  
@@ -126,69 +116,17 @@ class SchoolCourseLoader:
         self.room_info_df = None
 
         self.class_info_df = None
+        self.canonical_df: pd.DataFrame | None = None
 
-    def _read_table(self, filepath):
-
-        # ---------------------------------
-        # file existence check
-        # ---------------------------------
-        if not os.path.exists(filepath):
-
-            raise FileNotFoundError(
-                f"File not found: {filepath}"
-            )
-
-        ext = os.path.splitext(filepath)[1].lower()
-
-        # ---------------------------------
-        # Excel
-        # ---------------------------------
-        if ext in [".xlsx", ".xls"]:
-
-            return pd.read_excel(filepath)
-
-        # ---------------------------------
-        # CSV
-        # ---------------------------------
-        elif ext == ".csv":
-
-            try:
-
-                return pd.read_csv(
-                    filepath,
-                    encoding="utf-8"
-                )
-
-            except UnicodeDecodeError:
-
-                try:
-
-                    return pd.read_csv(
-                        filepath,
-                        encoding="utf-8-sig"
-                    )
-
-                except UnicodeDecodeError:
-
-                    return pd.read_csv(
-                        filepath,
-                        encoding="gbk"
-                    )
-
-        # ---------------------------------
-        # unsupported
-        # ---------------------------------
-        else:
-
-            raise ValueError(
-                f"Unsupported file format: {ext}"
-            )
+    _read_table = staticmethod(read_table)
 
     def load(self):
+        self.canonical_df = None  # 重新读取业务表后，旧课程数据不再适用。
 
         # ---------------------------------
         # load tables
         # ---------------------------------
+        self.teacher_task_path = resolve_table_path(self.teacher_task_path)
         self.teacher_task_df = self._read_table(
             self.teacher_task_path
         )
@@ -897,16 +835,8 @@ class SchoolCourseLoader:
 
         return group_units
     
-    def export_courses_canonical_debug(
-        self,
-        ordered_units,
-        output_path="courses_canonical_debug-1.xlsx"
-    ):
-        output_path = Path(output_path)
-
-        if not output_path.is_absolute():
-            output_path = BASE_DIR / output_path
-
+    def build_canonical_dataframe(self, ordered_units):
+        """生成与 APS 工作簿同列的课程数据，供节点在任务内直接传递。"""
         export_rows = []
 
         for unit in ordered_units:
@@ -1026,10 +956,15 @@ class SchoolCourseLoader:
             
             export_rows.append(row)
 
-        export_df = pd.DataFrame(
-            export_rows
-        )
+        return pd.DataFrame(export_rows).replace("", float("nan"))
 
+    def export_courses_canonical_debug(
+        self, ordered_units, output_path="courses_canonical_debug-1.xlsx"
+    ):
+        output_path = Path(output_path)
+        if not output_path.is_absolute():
+            output_path = BASE_DIR / output_path
+        export_df = self.build_canonical_dataframe(ordered_units)
         export_df.to_excel(output_path, index=False)
 
         print(
@@ -1107,29 +1042,31 @@ class SchoolCourseLoader:
                 else 999
             )
 
+            # 同一课型的两位教师可能在一次课中交接。保留余下的一学时，
+            # 和下一位教师共用一次课，避免将两人的学时分别向下取整。
+            pending = None
             for comp in comps:
-
-                lesson_count = comp["hours"] // 2
-        
-                for _ in range(lesson_count):
-
-                    lessons.append({
-
-                        "course_type":
-                            comp["course_type"],
-
-                        "teacher_key":
-                            comp["teacher_key"],
-
-                        "room_type":
-                            self.resolve_lesson_room_type(
-                                comp,
-                                group
-                            ),
-
-                        "component":
-                            comp
-                    })
+                hours = int(comp["hours"])
+                room = self.resolve_lesson_room_type(comp, group)
+                lesson = {
+                    "course_type": comp["course_type"],
+                    "teacher_key": comp["teacher_key"],
+                    "room_type": room,
+                    "component": comp,
+                }
+                if pending and hours > 0:
+                    if pending["room_type"] != room:
+                        raise ValueError(f"{group['course_name']} 同一课次的两段学时需要不同的教室")
+                    pending["teacher_key"] += ";" + comp["teacher_key"]
+                    pending["shared"] = True
+                    lessons.append(pending)
+                    pending = None
+                    hours -= 1
+                lessons.extend(lesson.copy() for _ in range(hours // 2))
+                if hours % 2:
+                    pending = lesson
+            if pending:
+                lessons.append(pending)
 
         return lessons
 
@@ -1286,9 +1223,15 @@ class SchoolCourseLoader:
                 for lesson in week["lessons"]
             ]
 
-            if (
-                len(set(course_types)) == 1 
-                and 
+            if any(lesson.get("shared") for lesson in week["lessons"]):
+                if len(set(course_types)) != 1 or len(set(room_types)) != 1:
+                    raise ValueError(f"{group['course_name']} 共享授课周需明确每次课的教师和教室")
+                course_pattern = course_types[0]
+                teacher_pattern = ";".join(dict.fromkeys(";".join(teacher_keys).split(";")))
+                room_pattern = room_types[0]
+            elif (
+                len(set(course_types)) == 1
+                and
                 len(set(teacher_keys)) == 1
                 and
                 len(set(room_types)) == 1

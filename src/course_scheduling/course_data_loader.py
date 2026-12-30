@@ -193,11 +193,11 @@ class CourseDataLoader:
         "要求结束周",
     }
 
-    def __init__(self, filepath: str):
+    def __init__(self, filepath: str | os.PathLike | pd.DataFrame):
 
         self.filepath = filepath
 
-        self.df = self._load_dataframe(filepath)
+        self.df = filepath if isinstance(filepath, pd.DataFrame) else self._load_dataframe(filepath)
 
         self._check_columns()
 
@@ -268,6 +268,7 @@ class CourseDataLoader:
                     row.get("要求结束周")
                 )
 
+                # 校历第 2 周对应教学第 1 周，与实训周的换算一致。
                 if required_start_week is not None:
                     required_start_week -= 1
 
@@ -291,6 +292,8 @@ class CourseDataLoader:
                 course_types = parse_list(row["课程类型"])
 
                 course_rooms = parse_int_sequence(row["教室类型"])
+                teaching_class = row.get("教学班")
+                main_teaching_class = row.get("主教学班")
 
                 base_kwargs = dict(
                     group_id=group_id,
@@ -318,6 +321,12 @@ class CourseDataLoader:
                     required_start_week=required_start_week,
                     required_end_week=required_end_week,
                     required_week_range=required_week_range,
+                    teaching_class=(
+                        None if pd.isna(teaching_class) else str(teaching_class).strip() or None
+                    ),
+                    main_teaching_class=(
+                        None if pd.isna(main_teaching_class) else str(main_teaching_class).strip() or None
+                    ),
                 )
                 
                 if group_id not in group_counter:

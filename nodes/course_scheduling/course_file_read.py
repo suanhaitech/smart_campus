@@ -9,7 +9,7 @@ class CourseFileReadNode(ExeNodeType):
     id = "course_scheduling.CourseFileReadNode"
     version = "1.0.0"
     display_name = "读取排课文件"
-    description = "读取排课业务表格和校历，输出已加载的 SchoolCourseLoader 对象。"
+    description = "读取排课业务表格和校历，生成标准化课程数据并通过 load 传递。"
     category = "optimization.algorithm"
     tags = ("course scheduling", "file reading")
 
@@ -40,7 +40,7 @@ class CourseFileReadNode(ExeNodeType):
             display_name="已读取的排课文件数据",
             dtype="any",
             semantic_type="none",
-            description="包含业务表格、校历和文件路径的 SchoolCourseLoader 对象。",
+            description="包含业务表格、校历和标准化课程表 canonical_df 的 SchoolCourseLoader 对象。",
         ),
     )
 
@@ -81,4 +81,11 @@ class CourseFileReadNode(ExeNodeType):
             class_info_path,
             calendar,
         )
-        return {"load": loader.load()}
+
+        loader.load()
+        course_groups = loader.parse_course_groups()
+        parsed_groups = loader.parse_course_components(course_groups)
+        ordered_units = loader.build_ordered_course_units(parsed_groups)
+        loader.canonical_df = loader.build_canonical_dataframe(ordered_units)
+
+        return {"load": loader}

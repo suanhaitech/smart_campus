@@ -1,3 +1,5 @@
+import logging
+from bisect import bisect_left
 from collections import defaultdict
 
 class WeekScheduler:
@@ -101,298 +103,65 @@ class WeekScheduler:
         return overlap_penalty + lateness_penalty + balance_penalty * 10 + teacher_balance_penalty
     
     def apply_training_blocks(self, start, end):
+        """按有效教学周分配各子序，实训占用的周不计入授课时长。"""
+        training_weeks = defaultdict(set)
+        for block in self.training_blocks or ():
+            first = max(1, block.teaching_start_week)
+            last = min(self.weeks, block.teaching_end_week)
+            for cls in block.class_set:
+                training_weeks[cls].update(range(first, last + 1))
 
-        group_nodes = defaultdict(list)
-
+        # 同一子序的多个 Session 共享起止周，只计算一次教学时长。
+        groups = defaultdict(lambda: defaultdict(list))
         for nid in self.graph.topo_order:
-
             node = self.graph.nodes[nid]
-
-            group_nodes[
-                node["logic_group_id"]
-            ].append(nid)
-
-        group_orders = {}
-
-        for gid, nids in group_nodes.items():
-
-            items = []
-
-            for nid in nids:
-
-                node = self.graph.nodes[nid]
-
-                tpl_id = node["id"]
-
-                items.append({
-                    "nid": nid,
-                    "tpl_id": tpl_id,
-                    "order": node["order"],
-                    "start": start[tpl_id],
-                    "end": end[tpl_id]
-                })
-
-            group_orders[gid] = items
+            groups[node["logic_group_id"]][node["order"]].append(node["id"])
 
         blocked_weeks = {}
-
-        # class -> training weeks
-        training_weeks = defaultdict(set)
-
-        for tb in self.training_blocks:
-
-            weeks = range(
-                tb.teaching_start_week,
-                tb.teaching_end_week + 1
-            )
-
-            for cls in tb.class_set:
-
-                training_weeks[cls].update(
-                    weeks
-                )
-
-        for gid, items in group_orders.items():
-
-            course_classes = set(gid[1])
-
-            train_weeks = set()
-
-            for cls in course_classes:
-
-                train_weeks.update(
-                    training_weeks.get(cls, set())
-                )
-
-            group_start = min(
-                start[item["tpl_id"]]
-                for item in items
-            )
-
-            group_end = max(
-                end[item["tpl_id"]]
-                for item in items
-            )
-            
-            overlap_weeks = sorted(
-                w
-                for w in train_weeks
-                if group_start <= w <= group_end
-            )
-
-            if not overlap_weeks:
+        for group_id, stages in groups.items():
+            blocked = set()
+            for cls in group_id[1]:
+                blocked.update(training_weeks.get(cls, ()))
+            if not blocked:
                 continue
 
-            train_start = min(train_weeks)
-            train_end = max(train_weeks)
-
-            course_len = (
-                group_end
-                - group_start
-                + 1
-            )
-
-            valid_weeks = [
-                w
-                for w in range(
-                    group_start,
-                    group_end + 1
-                )
-                if w not in train_weeks
-            ]
-
-            need = course_len - len(valid_weeks)
-
-            right_capacity = 0
-
-            w = max(group_end, train_end) + 1
-
-            gap = train_end - train_start + 1
-
-            right_capacity = self.weeks - max(group_end, train_end)
-
-            right_take = min(gap, right_capacity)
-
-            left_take = gap - right_take  
-
-            if group_start < train_start:
-
-                orders = sorted(
-                    {item["order"] for item in items}
-                )
-
-                first_order = orders[0]
-                last_order = orders[-1]
-
-                for item in items:
-
-                    tpl_id = item["tpl_id"]
-
-                    if item["order"] == first_order:
-
-                        start[tpl_id] -= left_take
-
-                    if item["order"] == last_order:
-
-                        end[tpl_id] += right_take
-
-                    blocked_weeks.setdefault(
-                        tpl_id,
-                        set()
-                    ).update(train_weeks)
-
-                order_groups = defaultdict(list)
-
-                for item in items:
-
-                    order_groups[item["order"]].append(item)
-
-                cursor = start[
-                    order_groups[first_order][0]["tpl_id"]
-                ]
-
-                for order in orders:
-
-                    order_items = order_groups[order]
-
-                    stage_len = (
-                        order_items[0]["end"]
-                        - order_items[0]["start"]
-                        + 1
-                    )
-
-                    if cursor in train_weeks:
-
-                        cursor = train_end + 1
-
-                    new_start = cursor
-                    new_end = cursor + stage_len - 1
-
-                    cursor = new_end + 1
-
-                    for item in order_items:
-
-                        tpl_id = item["tpl_id"]
-
-                        start[tpl_id] = new_start
-                        end[tpl_id] = new_end
-
+            ids = [sid for stage in stages.values() for sid in stage]
+            first = min(start[sid] for sid in ids)
+            last = max(end[sid] for sid in ids)
+            if not any(first <= week <= last for week in blocked):
                 continue
 
-            else:
+            for sid in ids:
+                blocked_weeks[sid] = blocked.copy()
 
-                gap = train_end - train_start + 1
-
-                new_group_start = train_end + 1
-
-                new_group_end = (
-                    new_group_start
-                    + course_len
-                    - 1
+            available = [week for week in range(1, self.weeks + 1) if week not in blocked]
+            lengths = {}
+            for order, stage in stages.items():
+                sid = stage[0]
+                lengths[order] = self.graph.nodes[sid].get("duration", end[sid] - start[sid] + 1)
+            required = sum(lengths.values())
+            if required > len(available):
+                logging.warning(
+                    "实训后教学周不足：%s，需要 %d 周，可用 %d 周，缺少 %d 周",
+                    group_id, required, len(available), required - len(available),
                 )
+                if len(available) < len(stages):
+                    # 无法为每个子序分配一周时，保留原区间并由实训掩码排除停课周。
+                    continue
 
-                overflow = max(
-                    0,
-                    new_group_end - self.weeks
-                )
+            # 优先从原开始周向后顺延，学期末空间不足时才向前借用有效周。
+            cursor = min(bisect_left(available, first), max(0, len(available) - required))
+            for index, order in enumerate(sorted(stages)):
+                # 总周数不足时，给每个后续子序至少留一个有效周。
+                later_stages = len(stages) - index - 1
+                stop = min(cursor + lengths[order], len(available) - later_stages)
+                for sid in stages[order]:
+                    start[sid] = available[cursor]
+                    end[sid] = available[stop - 1]
+                cursor = stop
 
-                if overflow == 0:
-
-                    new_group_start -= overflow
-                    new_group_end -= overflow
-
-
-                    shift = (
-                        new_group_start
-                        - group_start
-                    )
-
-                    for item in items:
-
-                        tpl_id = item["tpl_id"]
-
-                        start[tpl_id] += shift
-                        end[tpl_id] += shift
-
-                        blocked_weeks.setdefault(
-                            tpl_id,
-                            set()
-                        ).update(train_weeks)
-
-                else:
-
-                    right_take = self.weeks - max(group_end, train_end)
-
-                    left_take = overflow
-
-                    new_group_start = train_start - left_take
-
-                    new_group_end = self.weeks
-
-                    orders = sorted(
-                        {item["order"] for item in items}
-                    )
-
-                    first_order = orders[0]
-                    last_order = orders[-1]
-
-                    for item in items:
-
-                        tpl_id = item["tpl_id"]
-
-                        if item["order"] == first_order:
-
-                            start[tpl_id] = new_group_start
-
-                        if item["order"] == last_order:
-
-                            end[tpl_id] = new_group_end
-
-                        blocked_weeks.setdefault(
-                            tpl_id,
-                            set()
-                        ).update(train_weeks)
-
-                    order_groups = defaultdict(list)
-
-                    for item in items:
-
-                        order_groups[item["order"]].append(item)
-
-                    cursor = start[
-                        order_groups[first_order][0]["tpl_id"]
-                    ]
-
-                    for order in orders:
-
-                        order_items = order_groups[order]
-
-                        stage_len = (
-                            order_items[0]["end"]
-                            - order_items[0]["start"]
-                            + 1
-                        )
-
-                        if cursor in train_weeks:
-
-                            cursor = train_end + 1
-
-                        new_start = cursor
-                        new_end = cursor + stage_len - 1
-
-                        cursor = new_end + 1
-
-                        for item in order_items:
-
-                            tpl_id = item["tpl_id"]
-
-                            start[tpl_id] = new_start
-                            end[tpl_id] = new_end
-
-                continue
-                
         return start, end, blocked_weeks
-    
+
     def run(self):
 
         # ---------------------------------

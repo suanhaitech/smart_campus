@@ -1,17 +1,57 @@
+import logging
 import os
 import re
 import time
-from pathlib import Path
-from openpyxl import load_workbook
-import pandas as pd
 from collections import defaultdict
+from copy import copy
+from pathlib import Path
+from typing import NamedTuple
+
+import pandas as pd
+from openpyxl.styles import Alignment, PatternFill
+
 from fealpy.backend import backend_manager as bm
+
+
+from src.course_scheduling.table_io import load_task_workbook
+
+
+class _Lesson(NamedTuple):
+    """一次实际授课。保留子序和时间的排序优先级，按原课次追溯班级和人数。"""
+    order: int
+    week: int
+    day: int
+    start: int
+    duration: int
+    location: str
+    teaching_class: str
+    sid: int
+    course: str
+    teacher: str
+    course_type: str
+
+
+def _week_ranges(weeks):
+    """仅合并连续周，保留停课造成的断点。"""
+    ordered = sorted(weeks)
+    if not ordered:
+        return
+    first = last = ordered[0]
+    for week in ordered[1:]:
+        if week != last + 1:
+            yield first, last
+            first = week
+        last = week
+    yield first, last
+
 
 class TimetableV3:
 
     def __init__(self, options):
 
         self.options = options
+        self.repair_result = None
+        self._repaired_x = None
         self.problem = options.problem
         # ----------------------------
         # Course-level attributes
@@ -81,17 +121,39 @@ class TimetableV3:
             3: bm.array([0,1,4,5], dtype=bm.int32),
             4: bm.array([0,4], dtype=bm.int32),
         }
-        
-        # self.room_onehot = bm.eye(self.num_room_types)[self.course_room]
+
+        # 配置为短教学日时，末节不能跨天占用下一天的时间桶。
+        for duration, slots in self.allowed_slots.items():
+            self.allowed_slots[duration] = slots[slots + duration <= self.slots_per_day]
+        for duration in set(map(int, self.session_duration)):
+            if duration not in self.allowed_slots or not len(self.allowed_slots[duration]):
+                raise ValueError(f"当前每天 {self.slots_per_day} 节，无法安排 {duration} 节连排")
 
         self.expand_idx = bm.repeat(
             bm.arange(self.num_sessions),
             self.session_duration
         )
-        
+
         self.expand_idx = bm.astype(self.expand_idx, bm.int32)
 
         self.expanded_courses = self.expand_idx.shape[0]
+
+        # Static expanded-slot metadata.  The offset resets at the start of
+        # every session, so it must be built from the session durations rather
+        # than from a single global arange.
+        self.expand_offset = bm.concatenate([
+            bm.arange(int(duration), dtype=bm.int32)
+            for duration in self.session_duration
+        ])
+
+        week_index = bm.arange(self.weeks)[None, :]
+        session_active = (
+            (self.session_start_week[:, None] <= week_index) &
+            (self.session_end_week[:, None] >= week_index) &
+            (~self.session_blocked_week_mask)
+        )
+        self.week_active_sessions = session_active.T
+        self.week_active_expand = self.week_active_sessions[:, self.expand_idx]
 
         # Expanded resource relations for slot-level conflict detection
         # teacher_expand : (expanded_courses, n_teacher)
@@ -99,6 +161,13 @@ class TimetableV3:
         # room_expand : (expanded_courses, n_room_types)
         self.teacher_expand = self.session_teacher[self.expand_idx]
         self.class_expand = self.session_class[self.expand_idx]
+
+        self.teacher_relations = self._build_sparse_relations(
+            self.teacher_expand
+        )
+        self.class_relations = self._build_sparse_relations(
+            self.class_expand
+        )
 
         room_mat = bm.zeros(
             (
@@ -112,9 +181,15 @@ class TimetableV3:
 
             for r in rooms:
 
-                room_mat[i, r] = 1
+                # Keep multiplicity when a session requests the same room
+                # type more than once.
+                room_mat[i, r] += 1
 
+        self.session_room_count = room_mat
         self.room_expand = room_mat[self.expand_idx]
+        self.room_relations = self._build_sparse_relations(
+            self.room_expand
+        )
 
         self.max_duration = int(bm.max(self.session_duration))
 
@@ -130,9 +205,8 @@ class TimetableV3:
         self.week_overlap_expand = ~(
             (ew_i < sw_j) |
             (ew_j < sw_i)
-        )   
+        )
 
-        self.time_range = bm.arange(self.T)
         self.offsets = bm.arange(self.max_duration)
         self.global_forbidden_set = self._build_global_forbidden_set()
 
@@ -143,27 +217,17 @@ class TimetableV3:
 
         self.fixed_courses = options.fixed_courses
         self.fixed_class_time_mask = \
-            self._build_fixed_class_time_mask()                          
-        
+            self._build_fixed_class_time_mask()
+
         self.session_repeat_group = options.session_repeat_group
         self.session_repeat_index = options.session_repeat_index
         self.session_repeat_count = options.session_repeat_count
         self.session_student_count = options.session_student_count
 
-        self.teacher_id = bm.argmax(
-            self.session_teacher,
-            axis=1
-        ).astype(bm.int32)
-
-        self.class_id = bm.argmax(
-            self.session_class,
-            axis=1
-        ).astype(bm.int32)
-
         self.teacher_task_template_df = options.problem.teacher_task_template_df
         self.teacher_task_template_file = options.problem.teacher_task_template_file
 
-        
+
     def _build_fixed_class_time_mask(self):
 
         mask = bm.zeros(
@@ -177,14 +241,18 @@ class TimetableV3:
 
         class_name_to_idx = self.problem.class_ids
 
-        for fc in self.fixed_courses:
+        for fc in self.fixed_courses or ():
 
             day = fc.fixed_day
             slot = fc.fixed_slot
             duration = fc.duration
 
-            sw = fc.start_week - 2
-            ew = fc.end_week - 2
+            # 固定课只占用与本学期重叠的周，避免负下标写入学期末。
+            if not 0 <= day < self.days_per_week:
+                continue
+            # 校历第 2 周对应教学周数组的下标 0。
+            sw = max(0, fc.start_week - 2)
+            ew = min(self.weeks - 1, fc.end_week - 2)
 
             for cname in fc.class_names:
 
@@ -196,7 +264,8 @@ class TimetableV3:
                 for w in range(sw, ew + 1):
 
                     for offset in range(duration):
-
+                        if not 0 <= slot + offset < self.slots_per_day:
+                            continue
                         t = (
                             day * self.slots_per_day
                             + slot
@@ -206,7 +275,7 @@ class TimetableV3:
                         mask[w, cidx, t] = 1
 
         return mask
-    
+
     def _shift_slot_with_allowed(
         self,
         day,
@@ -269,120 +338,149 @@ class TimetableV3:
 
         return day, idx
     
+    def _build_sparse_relations(self, relation_matrix):
+        """Return nonzero (expanded-slot, resource, value) triples."""
+
+        expanded_idx, resource_idx = bm.where(
+            relation_matrix != 0
+        )
+        values = relation_matrix[expanded_idx, resource_idx]
+        return expanded_idx, resource_idx, values
+
+    def _sparse_resource_count(
+        self,
+        time_bucket_all,
+        active_expand,
+        relations,
+        num_resources
+    ):
+        """Accumulate sparse resource relations into (population, T, R)."""
+
+        expanded_idx, resource_idx, values = relations
+        relation_active = active_expand[expanded_idx]
+
+        expanded_idx = expanded_idx[relation_active]
+        resource_idx = resource_idx[relation_active]
+        values = values[relation_active]
+
+        pop = time_bucket_all.shape[0]
+        num_relations = expanded_idx.shape[0]
+        count_flat = bm.zeros(
+            pop * self.T * num_resources,
+            dtype=bm.int32
+        )
+
+        if num_relations == 0:
+            return count_flat.reshape(
+                pop, self.T, num_resources
+            )
+
+        time_ids = time_bucket_all[:, expanded_idx].reshape(-1)
+        resource_ids = bm.broadcast_to(
+            resource_idx[None, :],
+            (pop, num_relations)
+        ).reshape(-1)
+        population_ids = bm.repeat(
+            bm.arange(pop, dtype=bm.int64),
+            num_relations
+        )
+
+        flat_indices = (
+            (population_ids * self.T + time_ids) * num_resources
+            + resource_ids
+        )
+        flat_indices = bm.astype(flat_indices, bm.int64)
+
+        flat_values = bm.broadcast_to(
+            values[None, :],
+            (pop, num_relations)
+        ).reshape(-1)
+
+        bm.index_add(
+            count_flat,
+            flat_indices,
+            flat_values,
+            axis=0
+        )
+
+        return count_flat.reshape(
+            pop, self.T, num_resources
+        )
+
     def _conflict_penalty(self, day_s, start_slot_s):
+        """Count weekly conflicts using every session-resource association."""
 
         pop = day_s.shape[0]
-        pop_idx = bm.arange(pop)
 
-        total_teacher_conflict = 0
-        total_class_conflict = 0
-        total_room_capacity_conflict = 0
-        total_global_forbidden = 0
-        total_fixed_class_conflict = 0
+        total_teacher_conflict = bm.zeros(pop, dtype=bm.int32)
+        total_class_conflict = bm.zeros(pop, dtype=bm.int32)
+        total_room_capacity_conflict = bm.zeros(pop, dtype=bm.int32)
+        total_global_forbidden = bm.zeros(pop, dtype=bm.float64)
+        total_fixed_class_conflict = bm.zeros(pop, dtype=bm.int32)
+
+        # Every session keeps the same weekday and start slot throughout the
+        # semester.  Expand all session durations once; the weekly loop only
+        # selects the expanded slots that are active in that week.
+        session_start_time = (
+            day_s * self.slots_per_day + start_slot_s
+        )
+        time_bucket_all = (
+            session_start_time[:, self.expand_idx]
+            + self.expand_offset[None, :]
+        )
 
         for w in range(self.weeks):
 
             # Step 1: active session
-            active = (
-                (self.session_start_week <= w) &
-                (self.session_end_week >= w) &
-                (~self.session_blocked_week_mask[:, w])
-            )
+            active = self.week_active_sessions[w]
 
             if not active.any():
                 continue
 
-            day_w = day_s[:, active]
-            slot_w = start_slot_s[:, active]
-            active_session_ids = bm.where(active)[0]
-            teacher_w = self.teacher_id[active]
-            class_w = self.class_id[active]
-            room_w = [
-                self.session_rooms[int(i)]
-                for i in active_session_ids
-            ]
-            duration_w = self.session_duration[active]
-            
-            # Step 2: expand
-            offsets = bm.arange(bm.max(duration_w))
+            active_expand = self.week_active_expand[w]
+            tb = time_bucket_all[:, active_expand]
 
-            slot_expand = slot_w[:, :, None] + offsets
-            day_expand = day_w[:, :, None]
-
-            valid = offsets < duration_w[:, None]
-            valid = valid[None, :, :]
-
-            tb = day_expand * self.slots_per_day + slot_expand
-            tb = tb.reshape(pop, -1)
-            valid = valid.reshape(1, -1)
-
-            tb = tb[:, valid[0]]
-
-            # Step 3: expand resource
-            session_ids = bm.arange(duration_w.shape[0])
-            expand_idx = bm.repeat(session_ids, duration_w)
-
-            teacher_expand = teacher_w[expand_idx]
-            class_expand = class_w[expand_idx]
-
-            teacher_count = bm.zeros(
-                (pop, self.T, self.num_teachers),
-                dtype=bm.int32
+            teacher_count = self._sparse_resource_count(
+                time_bucket_all,
+                active_expand,
+                self.teacher_relations,
+                self.num_teachers
             )
 
-            class_count = bm.zeros(
-                (pop, self.T, self.num_classes),
-                dtype=bm.int32
+            class_count = self._sparse_resource_count(
+                time_bucket_all,
+                active_expand,
+                self.class_relations,
+                self.num_classes
             )
 
-            room_count = bm.zeros(
-                (pop, self.T, self.num_room_types),
-                dtype=bm.int32
+            room_count = self._sparse_resource_count(
+                time_bucket_all,
+                active_expand,
+                self.room_relations,
+                self.num_room_types
             )
 
-            for e in range(tb.shape[1]):
-
-                teacher_count[
-                    pop_idx,
-                    tb[:, e],
-                    teacher_expand[e]
-                ] += 1
-
-                class_count[
-                    pop_idx,
-                    tb[:, e],
-                    class_expand[e]
-                ] += 1
-
-                sid_local = int(expand_idx[e])
-
-                for room_type in room_w[sid_local]:
-
-                    room_count[
-                        pop_idx,
-                        tb[:, e],
-                        room_type
-                    ] += 1
-            
-            total_fixed_class_conflict_w = bm.zeros(pop, dtype=bm.int32)
-            mask_w = self.fixed_class_time_mask[w]
-            occupied = mask_w[class_expand[None, :], tb]
-
-            total_fixed_class_conflict_w = bm.sum(occupied, axis=1)
-            total_fixed_class_conflict += total_fixed_class_conflict_w
+            # Count each occupied class-slot against its fixed-course mask.
+            # Reuse class_count instead of allocating a population x expanded
+            # slots x classes tensor.
+            mask_w = bm.swapaxes(self.fixed_class_time_mask[w], 0, 1)
+            total_fixed_class_conflict += bm.sum(
+                class_count * mask_w[None, :, :], axis=(1, 2)
+            )
 
             total_teacher_conflict += bm.sum(
-                bm.maximum(0, teacher_count - 1),
+                bm.clip(teacher_count - 1, 0, None),
                 axis=(1, 2)
             )
 
             total_class_conflict += bm.sum(
-                bm.maximum(0, class_count - 1),
+                bm.clip(class_count - 1, 0, None),
                 axis=(1, 2)
             )
 
             total_room_capacity_conflict += bm.sum(
-                bm.maximum(0, room_count - self.num_rooms),
+                bm.clip(room_count - self.num_rooms, 0, None),
                 axis=(1, 2)
             )
 
@@ -398,49 +496,25 @@ class TimetableV3:
             total_global_forbidden,
             total_fixed_class_conflict
         )
-    
+
     def _preference_penalty(self, day, start_slot):
+        """按课次的开始时段查表，避免构造 (种群大小, 课次数, 周时段数) 数组。"""
 
         time_index = day * self.slots_per_day + start_slot
-        
-        forbidden_hit = self.forbidden_time[None,:,:]
-
-        time_range = self.time_range[None,None,:]
-
-        time_oh = bm.astype(
-            time_index[:,:,None] == time_range,
-            bm.int32
-        )
-
+        session_ids = bm.arange(day.shape[1], dtype=bm.int64, device=bm.get_device(day))
         local_forbidden_violation = bm.sum(
-            time_oh * forbidden_hit,
-            axis=(1,2)
+            self.forbidden_time[session_ids, time_index], axis=1
         )
 
-        pref_hit = self.preferred_time[None,:,:]
+        has_pref = bm.sum(self.preferred_time, axis=1) > 0
+        satisfied_pref = self.preferred_time[session_ids, time_index] > 0
+        preferred_violation = bm.sum(has_pref & ~satisfied_pref, axis=1)
 
-        has_pref = bm.sum(self.preferred_time,axis=1) > 0
-        has_pref = has_pref[None,:]
-
-        satisfied_pref = bm.sum(
-            time_oh * pref_hit,
-            axis=2
-        ) > 0
-
-        pref_violation = has_pref & (~satisfied_pref)
-
-        preferred_violation = bm.sum(
-            bm.astype(pref_violation,bm.int32),
-            axis=1
-        )
-
-        preference_penalty = (
+        return (
             self.w_forbidden * local_forbidden_violation +
             self.w_preferred * preferred_violation
         )
 
-        return preference_penalty
-    
     def _build_session_order(self):
 
         n_session = self.session_of_block.shape[0]
@@ -537,7 +611,7 @@ class TimetableV3:
 
                     pattern = [0, 2, 4]
 
-                    new_day = pattern[idx]
+                    new_day = pattern[idx] % self.days_per_week
 
                 else:
 
@@ -588,6 +662,8 @@ class TimetableV3:
             self.w_class_conflict * total_fixed_class_conflict
         )
 
+        if not self.options.include_preferences:
+            return self.w_conflict * conflict
         preference = self._preference_penalty(day_s, start_slot_s)
 
         return self.w_conflict * conflict + preference
@@ -686,33 +762,47 @@ class TimetableV3:
 
         return "；".join(room_parts)
     
+    def repair(self, x):
+        """按课次修复，结果不能无损压回课程单元编码。"""
+        from src.course_scheduling.repair_engine import RepairEngine
+
+        result = RepairEngine(self).repair(x)
+        self._repaired_x = bm.copy(x)
+        self.repair_result = result
+        return result
+
     def output_result(self, g_best, out_dir="./results", *, write_json=False):
-        """Export the teacher timetable as Excel and optionally as JSON."""
+        """导出同一份排课结果，返回节点需要的教师课表路径。"""
 
-        day_u, start_slot_u = self._decode_time(g_best[None,:])
+        # 修复可能单独移动某一课次。只对修复时的原始最优解使用对应结果。
+        repaired = self.repair_result is not None and bm.all(g_best == self._repaired_x)
+        if repaired:
+            day_s = self.repair_result["day"]
+            slot_s = self.repair_result["start_slot"]
+        else:
+            day_s, slot_s = self._expand_sessions(*self._decode_time(g_best[None, :]))
+        path = self.output_result_from_decoded(day_s, slot_s, out_dir, write_json=write_json)
+        if repaired:
+            reports = Path(out_dir) / "report"
+            self.export_failure_report(self.repair_result["failure_report"], out_dir=reports)
+            self.output_reports_from_decoded(day_s, slot_s, self.repair_result, out_dir=reports)
+        return path
 
-        day_s, start_slot_s = self._expand_sessions(day_u, start_slot_u)
-
-        day_s = day_s[0]
-        slot_s = start_slot_s[0]
-
-        room = self._assign_rooms(day_s, slot_s)
-
-        # self._export_course_table_excel(room, day_s, slot_s, out_dir)
-        # self._export_class_table_excel(room, day_s, slot_s, out_dir)
-        return self._export_teacher_table_excel(room, day_s, slot_s, out_dir, write_json=write_json)
-    
-    def output_result_from_decoded(self, day_s, slot_s, out_dir="./results"):
-        
+    def output_result_from_decoded(self, day_s, slot_s, out_dir="./results", *, backfill=True, write_json=False):
+        """三张课表和教师任务回填共用同一份已扣减学时的授课明细。"""
         day_s = day_s[0]
         slot_s = slot_s[0]
 
         room = self._assign_rooms(day_s, slot_s)
-
-        self._export_course_table_excel(room, day_s, slot_s, out_dir)
-        # self._export_teacher_table_excel(room, day_s, slot_s, out_dir)
-        # self._export_class_table_excel(room, day_s, slot_s, out_dir)
-        self._export_teacher_task_backfill_excel(room, day_s, slot_s, out_dir)
+        units = self._build_teaching_units(room, day_s, slot_s)
+        table = self._build_course_table(units)
+        os.makedirs(out_dir, exist_ok=True)
+        self._export_course_table_excel(table, out_dir)
+        teacher_path = self._export_teacher_table_excel(table, out_dir, write_json=write_json)
+        self._export_class_table_excel(table, out_dir)
+        if backfill and self.teacher_task_template_file and self.teacher_task_template_df is not None:
+            self._export_teacher_task_backfill_excel(units, out_dir)
+        return teacher_path
 
     def validate_room_conflict(self, room_s, time_bucket):
         
@@ -916,58 +1006,84 @@ class TimetableV3:
         
         return room_s
     
-    def _export_teacher_table_excel(self, room, day, slot, out_dir, *, write_json=False):
-
-        os.makedirs(out_dir, exist_ok=True)
+    def _build_course_table(self, teaching_units):
+        """按课次和实际时长合并连续周。末周不足整次课时单独列出。"""
+        by_session = defaultdict(list)
+        for lessons in teaching_units.values():
+            for lesson in lessons:
+                by_session[lesson.sid, lesson.duration, lesson.teacher, lesson.start].append(lesson)
 
         rows = []
-
-        for s in range(self.num_sessions):
-
-            tpl = self.templates[s]
-
-            # course info
-            course_name = tpl.name
-            course_type = ",".join(tpl.course_types)
-            order = tpl.order
-            class_str = "、".join(tpl.class_names)
-
-            room_str = self._room_dict_to_string(room[s], s)
-                
-            sw = int(self.session_start_week[s]) + 1
-            ew = int(self.session_end_week[s]) + 1
-            day_idx = int(day[s]) + 1
-            start_slot = int(slot[s]) + 1
-            end_slot = start_slot + int(self.session_duration[s]) - 1
-
-            for tname in tpl.teacher_names:
-                
+        for lessons in by_session.values():
+            lesson = lessons[0]
+            sid, duration = lesson.sid, lesson.duration
+            tpl = self.templates[sid]
+            match = re.match(r"^(\d+)(\D.*)$", lesson.teacher)
+            teacher_id, teacher_name = match.groups() if match else ("", lesson.teacher)
+            for first, last in _week_ranges(item.week for item in lessons):
                 rows.append({
-                    "teacher": tname,
-
-                    "course": course_name,
-                    "course_type": course_type,
-                    "order": order,
-
-                    "classes": class_str,
-
-                    "room": room_str,
-
-                    "start_week": sw,
-                    "end_week": ew,
-
-                    "day": day_idx,
-
-                    "start_slot": start_slot,
-                    "end_slot": end_slot,
+                    "session_id": sid + 1,
+                    "course": lesson.course,
+                    "course_type": lesson.course_type,
+                    "order": tpl.order,
+                    "classes": tpl.class_names,
+                    "student_count": int(self.session_student_count[sid]),
+                    "teachers": lesson.teacher,
+                    "teacher_ids": teacher_id,
+                    "teacher_names": teacher_name,
+                    "room": lesson.location,
+                    # 三张课表统一使用教学周，授课明细保留回填用的校历周。
+                    "start_week": first - 1,
+                    "end_week": last - 1,
+                    "day": lesson.day,
+                    "start_slot": lesson.start,
+                    "end_slot": lesson.start + duration - 1,
                 })
 
-        df = pd.DataFrame(rows)
+        columns = [
+            "session_id", "course", "course_type", "order", "classes", "student_count",
+            "teachers", "teacher_ids", "teacher_names", "room", "start_week", "end_week",
+            "day", "start_slot", "end_slot",
+        ]
+        return pd.DataFrame(rows, columns=columns).sort_values(["session_id", "start_week"])
 
-        df = df.sort_values(
-            by=["teacher", "course"]
-        )
+    @staticmethod
+    def _write_schedule_excel(table, path):
+        """冻结表头和首列，合班名单自动换行，方便筛选未分配教室的记录。"""
+        widths = {
+            "course": 38, "classes": 52, "class": 30, "room": 36,
+            "teacher": 30, "teachers": 30, "teacher_names": 22,
+        }
+        wrap = Alignment(wrap_text=True, vertical="center")
+        failed = PatternFill("solid", fgColor="FCE4D6")
+        with pd.ExcelWriter(path, engine="openpyxl") as writer:
+            table.to_excel(writer, index=False, freeze_panes=(1, 1))
+            ws = writer.book.active
+            ws.auto_filter.ref = ws.dimensions
+            for header in ws[1]:
+                name = header.value
+                column = header.column_letter
+                ws.column_dimensions[column].width = widths.get(name, max(10, len(name) + 5))
+                if name in widths:
+                    for cell in ws[column][1:]:
+                        cell.alignment = wrap
+                        if name == "room" and cell.value == "分配失败":
+                            cell.fill = failed
 
+    def _export_course_table_excel(self, table, out_dir):
+        path = os.path.join(out_dir, "course_schedule.xlsx")
+        df = table.assign(classes=table["classes"].str.join("、"))
+        self._write_schedule_excel(df, path)
+        print(f"课表已保存到：{path}")
+
+    def _export_teacher_table_excel(self, table, out_dir, *, write_json=False):
+        columns = [
+            "teacher", "course", "course_type", "order", "classes", "room",
+            "start_week", "end_week", "day", "start_slot", "end_slot",
+        ]
+        df = table.rename(columns={"teachers": "teacher"})
+        df["classes"] = df["classes"].str.join("、")
+        df = df[columns].sort_values(["teacher", "course", "start_week", "day", "start_slot"])
         excel_path = Path(out_dir) / "teacher_course_table.xlsx"
         if write_json:
             from src.campus_traffic.file_io import atomic_files
@@ -978,66 +1094,25 @@ class TimetableV3:
                     raise IsADirectoryError(f"课表输出路径是目录：{path}")
 
             with atomic_files((excel_path, json_path)) as (excel_temp, json_temp):
-                df.to_excel(excel_temp, index=False)
+                self._write_schedule_excel(df, excel_temp)
                 df.to_json(json_temp, orient="records", force_ascii=False, indent=2)
             print(f"教师课表 JSON 已保存到：{json_path}")
         else:
-            df.to_excel(excel_path, index=False)
+            self._write_schedule_excel(df, excel_path)
 
         print(f"教师课程表已保存到：{excel_path}\n")
         return str(excel_path)
 
-    def _export_class_table_excel(self, room, day, slot, out_dir):
-
-        os.makedirs(out_dir, exist_ok=True)
-
-        rows = []
-
-        for s in range(self.num_sessions):
-
-            tpl = self.templates[s]
-            
-            # teachers and room info
-            teacher_str = "、".join(tpl.teacher_names)
-
-            room_str = self._room_dict_to_string(room[s], s)
-            sw = int(self.session_start_week[s]) + 1
-            ew = int(self.session_end_week[s]) + 1
-            start_slot = int(slot[s]) + 1
-            end_slot = start_slot + int(self.session_duration[s]) - 1
-            day_idx = int(day[s]) + 1
-
-            for c in tpl.class_names:
-
-                rows.append({
-                    "class": c,
-
-                    "course": tpl.name,
-                    "course_type": ",".join(tpl.course_types),
-                    "order": tpl.order,
-
-                    "teachers": teacher_str,
-
-                    "room": room_str,
-
-                    "start_week": sw,
-                    "end_week": ew,
-
-                    "day": day_idx,
-
-                    "start_slot": start_slot,
-                    "end_slot": end_slot,
-                })
-
-        df = pd.DataFrame(rows)
-
-        df = df.sort_values(by=["class", "course"])
-
+    def _export_class_table_excel(self, table, out_dir):
+        columns = [
+            "class", "course", "course_type", "order", "teachers", "room",
+            "start_week", "end_week", "day", "start_slot", "end_slot",
+        ]
+        df = table.explode("classes").rename(columns={"classes": "class"})
+        df = df[columns].sort_values(["class", "course", "start_week", "day", "start_slot"])
         path = os.path.join(out_dir, "class_course_table.xlsx")
-
-        df.to_excel(path, index=False)
-
-        print(f"班级课程表已保存到：{path}\n")
+        self._write_schedule_excel(df, path)
+        print(f"班级课程表已保存到：{path}")
 
     def export_failure_report(self, failure_report, out_dir="./report"):
 
@@ -1048,73 +1123,6 @@ class TimetableV3:
         df.to_excel(path, index=False)
         print(f"\nFailure report saved to: \n{path}")
 
-    
-    def _export_course_table_excel(self, room, day, slot, out_dir):
-
-        os.makedirs(out_dir, exist_ok=True)
-
-        rows = []
-
-        for s in range(self.num_sessions):
-
-            tpl = self.templates[s]
-
-            teacher_ids = []
-            teacher_names = []
-
-            room_str = self._room_dict_to_string(room[s], s)
-
-            for t in tpl.teacher_names:
-
-                m = re.match(r"^(\d+)(.+)$", t)
-
-                if m is not None:
-
-                    teacher_ids.append(m.group(1))
-
-                    teacher_names.append(m.group(2))
-
-                else:
-                    # fallback
-                    teacher_ids.append("")
-                    teacher_names.append(t)
-
-            course_name = tpl.name.split("#")[0].strip()
-            
-            rows.append({
-                "session_id": s + 1,
-
-                "course": course_name,
-                "course_type": ",".join(
-                    tpl.course_types
-                ),
-                "order": tpl.order,
-
-                "classes": "、".join(tpl.class_names),
-                "student_count": int(
-                    self.session_student_count[s]
-                ),
-                "teachers": "、".join(tpl.teacher_names),
-                "teacher_ids": "、".join(teacher_ids),
-                "teacher_names": "、".join(teacher_names),
-
-                "room": room_str,
-
-                "start_week": int(self.session_start_week[s] + 1),
-                "end_week": int(self.session_end_week[s] + 1),
-
-                "day": int(day[s] + 1),
-
-                "start_slot": int(slot[s] + 1),
-                "end_slot": int(slot[s] + self.session_duration[s]),
-            })
-
-        df = pd.DataFrame(rows)
-
-        path = os.path.join(out_dir, "course_schedule.xlsx")
-        df.to_excel(path, index=False)
-
-        print(f"\n课表已保存到：{path}\n")
     
     def _build_global_forbidden_set(self):
 
@@ -1696,329 +1704,193 @@ class TimetableV3:
 
         return ";".join(parts)
     
-    def _build_teaching_units(
-        self,
-        room,
-        day_s,
-        slot_s
-    ):
-
-        # -----------------------------
-        # 学时类型
-        # -----------------------------
-        hour_type_map = {
-            "理论": "理论学时",
-            "实践": "实践学时",
-            "实验": "实验学时",
-            "调查": "调查学时",
-            "讲座": "讲座学时",
-            "线上": "线上学时",
-            "上机": "上机学时",
-            "听力": "听力学时",
+    def _build_teaching_units(self, room, day_s, slot_s):
+        """按子序和实际上课时间展开，每次课只对应一个教师、学时类型和地点。"""
+        hour_types = {
+            name: name + "学时"
+            for name in ("理论", "实践", "实验", "调查", "讲座", "线上", "上机", "听力")
         }
-
-        def split_teacher(token):
-
-            token = str(token).strip()
-
-            m = re.match(r"^(\d+)(.+)$", token)
-
-            if m is None:
-                return "", token
-
-            teacher_id = m.group(1)
-            teacher_name = m.group(2)
-
-            # 外教编号补0
-            if len(teacher_id) < 8:
-                teacher_id = teacher_id.zfill(8)
-
-            return teacher_id, teacher_name
-
-        teaching_units = []
+        stages = defaultdict(list)
+        for sid, tpl in enumerate(self.templates):
+            course = re.sub(r"#\d+$", "", tpl.name).strip()
+            classes = self.normalize_classes(";".join(tpl.class_names))
+            stages[course, classes, tpl.order or 0, getattr(tpl, "teaching_class", None) or ""].append(sid)
 
         rooms = self.room_metadata["rooms"]
+        lessons_by_task = defaultdict(list)
+        shared_stages = []
+        for (course, classes, order, teaching_class), sids in stages.items():
+            # 同一子序的模板重复保存整周的授课顺序，Session 下标未必按星期排列。
+            sids.sort(key=lambda sid: (int(day_s[sid]), int(slot_s[sid])))
+            tpl = self.templates[sids[0]]
+            count = len(tpl.teacher_names)
+            shared_lessons = None
+            if count > 1 and len(tpl.course_types) == len(tpl.course_rooms) == 1:
+                # 同一课型和教室内按任务学时交接，只拆分授课明细，不增加教室需求。
+                kind, room_type = tpl.course_types[0], tpl.course_rooms[0]
+                if self.teacher_task_template_df is None:
+                    if count != len(sids):
+                        raise ValueError(f"{course} {classes} 子序 {order} 缺少教师任务学时")
+                    pattern = [(t, kind, room_type) for t in tpl.teacher_names]
+                else:
+                    shared_lessons = []
+                    shared_stages.append((tpl.teacher_names, classes, hour_types.get(kind, kind), shared_lessons))
+                    pattern = [(tpl.teacher_names[0], kind, room_type)] * len(sids)
+            elif 1 <= count <= len(sids) and count == len(tpl.course_types) == len(tpl.course_rooms):
+                pattern = list(zip(tpl.teacher_names, tpl.course_types, tpl.course_rooms))
+                if count == 1:
+                    pattern *= len(sids)
+            else:
+                raise ValueError(f"{course} {classes} 子序 {order} 的教师、类型、教室与课次不匹配")
 
-        for i in range(self.num_sessions):
-
-            tpl = self.templates[i]
-
-            # -----------------------------
-            # 基本信息
-            # -----------------------------
-            course_name = tpl.name.rsplit("#", 1)[0].strip()
-
-            class_str = "、".join(tpl.class_names)
-
-            class_key = self.normalize_classes(class_str)
-
-            sw = int(self.session_start_week[i]) + 2
-            ew = int(self.session_end_week[i]) + 2
-
-            day = int(day_s[i]) + 1
-
-            start = int(slot_s[i]) + 1
-            end = start + int(self.session_duration[i]) - 1
-
-            room_dict = room[i]
-
-            # -----------------------------
-            # 一个 Session
-            # 展开成多个 TeachingUnit
-            # -----------------------------
-            for teacher_token, course_type, room_type in zip(
-                tpl.teacher_names,
-                tpl.course_types,
-                tpl.course_rooms,
-            ):
-
-                hour_type = hour_type_map.get(
-                    course_type,
-                    course_type
-                )
-
-                rid = room_dict.get(room_type, -1)
-
+            for sid, (teacher, course_type, room_type) in zip(sids, pattern):
+                hour_type = hour_types.get(course_type, course_type)
+                task_key = (course, classes, teacher.strip().lstrip("0"), hour_type)
+                rid = room[sid].get(room_type, -1)
                 if room_type == 0:
-
-                    room_str = "不需要"
-
+                    location = "不需要"
                 elif rid < 0:
-
-                    room_str = "分配失败"
-
+                    location = "分配失败"
                 else:
-
                     info = rooms[rid]
+                    location = f'{info["building"]}-{info["name"]}'
 
-                    room_str = (
-                        f'{info["building"]}-'
-                        f'{info["name"]}'
-                    )
+                day = int(day_s[sid]) + 1
+                start = int(slot_s[sid]) + 1
+                duration = int(self.session_duration[sid])
+                first = max(0, int(self.session_start_week[sid]))
+                last = min(self.weeks - 1, int(self.session_end_week[sid]))
+                lessons = shared_lessons if shared_lessons is not None else lessons_by_task[task_key]
+                for week in range(first, last + 1):
+                    if self.session_blocked_week_mask[sid, week]:
+                        continue
+                    # 授课明细由零基下标还原为校历周，用于教师任务回填。
+                    lessons.append(_Lesson(
+                        order, week + 2, day, start, duration, location, teaching_class,
+                        sid, course, teacher.strip(), course_type,
+                    ))
 
-                teacher_id, teacher_name = split_teacher(
-                    teacher_token
-                )
-                teacher_id = self.normalize_teacher_id(teacher_id)
+        return self._allocate_teacher_tasks(lessons_by_task, shared_stages)
 
-                teaching_units.append({
+    def _allocate_teacher_tasks(self, lessons_by_task, shared_stages=()):
+        """逐行扣减任务学时。混合子序中的理论、实践可能属于不同教学班。"""
+        tasks = self.teacher_task_template_df
+        if tasks is None:
+            return {None: [lesson for lessons in lessons_by_task.values() for lesson in lessons]}
 
-                    "course_name": course_name,
-
-                    "class_key": class_key,
-                    "class_str": class_str,
-
-                    "teacher_id": teacher_id,
-                    "teacher_name": teacher_name,
-
-                    "hour_type": hour_type,
-
-                    "start_week": sw,
-                    "end_week": ew,
-
-                    "day": day,
-
-                    "start_slot": start,
-                    "end_slot": end,
-
-                    "room": room_str,
-                })
-
-        return teaching_units
-
-    def _build_week_records(self, teaching_units):
-
-        agg = defaultdict(list)
-
-        for u in teaching_units:
-
+        candidates = defaultdict(list)
+        remaining = {}
+        teaching_classes = {}
+        for row, task in enumerate(tasks.to_dict("records"), start=2):
+            teacher_id = self.normalize_teacher_id(task["教工号"])
             key = (
-                u["course_name"],
-                u["class_key"],
-                u["teacher_id"],
-                u["teacher_name"],
-                u["hour_type"],
-                u["start_week"],     
-                u["end_week"],      
-                u["room"],
+                str(task["课程名称"]).strip(),
+                self.normalize_classes(task["教学班组成"]),
+                teacher_id + str(task["教师名称"]).strip(),
+                str(task["学时类型"]).strip(),
             )
+            candidates[key].append(row)
+            teaching_classes[row] = str(task.get("教学班", "")).strip()
+            remaining[row] = int(task["任务学时"])
 
-            agg[key].append(u)
+        allocated = defaultdict(list)
+        unmatched = lessons_by_task.keys() - candidates.keys()
+        for key, lessons in lessons_by_task.items():
+            rows = candidates.get(key)
+            if not rows:
+                # 没有对应任务行的课仍保留在课表中，但不能回填到其他教师的任务。
+                allocated[None].extend(lessons)
+                continue
 
-        week_records = []
-
-        for key, units in agg.items():
-
-            units.sort(
-                key=lambda x: (
-                    x["day"],
-                    x["start_slot"],
-                    x["end_slot"]
-                )
-            )
-
-            times = []
-
-            for u in units:
-
-                t = (
-                    u["day"],
-                    u["start_slot"],
-                    u["end_slot"]
-                )
-
-                if t not in times:
-                    times.append(t)
-
-            week_records.append({
-
-                "course_name": key[0],
-
-                "class_key": key[1],
-                "class_str": units[0]["class_str"],
-
-                "teacher_id": key[2],
-                "teacher_name": key[3],
-
-                "hour_type": key[4],
-
-                "start_week": key[5],
-                "end_week": key[6],
-
-                "room": key[7],
-
-                "times": times,
-
-            })
-
-        return week_records
-
-    def _build_pattern_records(self, week_records):
-
-        groups = defaultdict(list)
-
-        for r in week_records:
-
-            key = (
-                r["course_name"],
-                r["class_key"],
-                r["teacher_id"],
-                r["teacher_name"],
-                r["hour_type"],
-                r["room"],
-            )
-
-            groups[key].append(r)
-
-        pattern_records = []
-
-        for key, rows in groups.items():
-
-            rows.sort(
-                key=lambda x: x["start_week"]
-            )
-
-            current = None
-
-            for r in rows:
-
-                if current is None:
-
-                    current = r.copy()
-
+            for row in rows:
+                allocated[row] = []
+            # 标准化时可能合并多个教学班。已单独排课的教学班不接收其他班的余量。
+            explicit_classes = {lesson.teaching_class for lesson in lessons}
+            for lesson in sorted(lessons):
+                eligible = rows
+                if len(rows) > 1:
+                    eligible = [
+                        row for row in rows if teaching_classes[row] == lesson.teaching_class
+                    ] + [
+                        row for row in rows if teaching_classes[row] not in explicit_classes
+                    ]
+                row = next((row for row in eligible if remaining[row] > 0), None)
+                if row is None:
                     continue
+                hours = min(lesson.duration, remaining[row])
+                remaining[row] -= hours
+                if hours != lesson.duration:
+                    lesson = lesson._replace(duration=hours)
+                allocated[row].append(lesson)
 
-                if (
-                    current["end_week"] + 1 == r["start_week"]
-                    and
-                    current["times"] == r["times"]
-                ):
+        for teachers, classes, hour_type, stage in shared_stages:
+            # 先扣除独立授课的学时，再按教师顺序分配共享子序，交接可落在课次中间。
+            lessons = sorted(stage)
+            if not lessons:
+                continue
+            assignments = []
+            first = lessons[0]
+            for teacher in teachers:
+                key = (first.course, classes, teacher.strip().lstrip("0"), hour_type)
+                rows = candidates.get(key, [])
+                if len(rows) > 1:
+                    rows = [r for r in rows if teaching_classes[r] == first.teaching_class]
+                if len(rows) != 1:
+                    raise ValueError(f"{key[0]} 共享子序无法唯一匹配教师任务")
+                assignments.append((rows[0], teacher))
+            for lesson in lessons:
+                offset = 0
+                for row, teacher in assignments:
+                    hours = min(remaining[row], lesson.duration - offset)
+                    if hours > 0:
+                        allocated[row].append(lesson._replace(
+                            teacher=teacher, start=lesson.start + offset, duration=hours
+                        ))
+                        remaining[row] -= hours
+                        offset += hours
+                    if offset == lesson.duration:
+                        break
 
-                    current["end_week"] = r["end_week"]
+        if unmatched:
+            logging.warning("未匹配的教师任务（%d 条）：%s", len(unmatched), sorted(unmatched))
+        missing = {row: hours for row, hours in remaining.items() if hours > 0}
+        if missing:
+            logging.warning("排课学时不足（%d 条），原表行号及所缺学时：%s", len(missing), missing)
+        return allocated
 
-                else:
+    def _build_teacher_task_records(self, teaching_units):
+        records = {}
+        for row, lessons in teaching_units.items():
+            if row is None:
+                continue
+            schedule = defaultdict(list)
+            for lesson in lessons:
+                end = lesson.start + lesson.duration - 1
+                schedule[lesson.day, lesson.start, end, lesson.location].append(lesson.week)
+            records[row] = self._format_task_schedule(schedule)
+        return records
 
-                    pattern_records.append(current)
+    @staticmethod
+    def _format_task_schedule(schedule):
+        """按星期、节次、地点分别合并连续周，保留实训等造成的断点。"""
+        time_lines = []
+        room_lines = []
+        weeks = [week for values in schedule.values() for week in values]
+        first_week = min(weeks, default=None)
+        last_week = max(weeks, default=None)
+        for (day, start, end, location), values in sorted(schedule.items()):
+            for first, last in _week_ranges(values):
+                time_lines.append(f"{first}-{last}周星期{day}第{start}-{end}节")
+                room_lines.append(location)
 
-                    current = r.copy()
+        return {
+            "排课起始周": first_week,
+            "排课结束周": last_week,
+            "排课起始结束周": f"{first_week}-{last_week}" if weeks else None,
+            "上课时间": "\n".join(time_lines),
+            "上课地点": "\n".join(room_lines),
+        }
 
-            if current is not None:
-
-                pattern_records.append(current)
-
-        return pattern_records
-
-    def _build_teacher_task_records(self, pattern_records):
-
-        teacher_task_records = []
-
-        groups = defaultdict(list)
-
-        for p in pattern_records:
-
-            key = (
-                p["course_name"],
-                p["class_key"],
-                p["teacher_id"],
-                p["teacher_name"],
-                p["hour_type"],
-                p["room"],
-            )
-
-            groups[key].append(p)
-        
-        for key, patterns in groups.items():
-
-            patterns.sort(key=lambda x: x["start_week"])
-
-            start_week = patterns[0]["start_week"] + 1
-            end_week = patterns[-1]["end_week"] + 1
-
-            time_lines = []
-
-            for p in patterns:
-
-                week_range = (
-                    f"{p['start_week']+1}-"
-                    f"{p['end_week']+1}周"
-                )
-
-                for day, start, end in p["times"]:
-
-                    time_lines.append(
-                        f"{week_range}"
-                        f"星期{day}"
-                        f"第{start}-{end}节"
-                    )
-
-            time_str = "\n".join(time_lines)
-
-            teacher_task_records.append({
-
-                "course_name": key[0],
-
-                "class_key": key[1],
-                "class_str": patterns[0]["class_str"],
-
-                "teacher_id": key[2],
-                "teacher_name": key[3],
-
-                "hour_type": key[4],
-
-                "room": key[5],
-
-                # "patterns": patterns,
-
-                "start_week": start_week,
-                "end_week": end_week,
-
-                "week_range": f"{start_week}-{end_week}",
-
-                "time_str": time_str,
-            })
-
-        return teacher_task_records
-    
     def normalize_teacher_id(self, x):
 
         x = str(x).strip()
@@ -2032,177 +1904,33 @@ class TimetableV3:
         except ValueError:
             return x
     
-    def _export_teacher_task_backfill_excel(self, room, day_s, slot_s, out_dir):
+    def _export_teacher_task_backfill_excel(self, units, out_dir):
+        """按原始任务行写回周次、时间和地点。"""
+        records = self._build_teacher_task_records(units)
+        filled = sum(bool(record["上课时间"]) for record in records.values())
+        print(f"回填记录数: {filled}")
 
-        df = self.teacher_task_template_df.copy()
-
-        teaching_units = self._build_teaching_units(room, day_s, slot_s)
-        week_records = self._build_week_records(teaching_units)
-        pattern_records = self._build_pattern_records(week_records)
-        teacher_task_records = self._build_teacher_task_records(pattern_records)
-
-        df["_class_key"] = (
-            df["教学班组成"]
-            .apply(self.normalize_classes)
-        )
-
-        df["_teacher_id"] = (
-            df["教工号"]
-            .apply(self.normalize_teacher_id)
-        )
-
-        cols = [
-            "排课起始周",
-            "排课结束周",
-            "排课起始结束周",
-            "上课时间",
-            "上课地点",
-        ]
-
-        for c in cols:
-
-            if c not in df.columns:
-                df[c] = ""
-
-            df[c] = df[c].astype("object")
-
-        matched = 0
-        unmatched = []
-
-        for r in teacher_task_records:
-
-            mask = (
-                (df["课程名称"].astype(str).str.strip() == r["course_name"].strip())
-                &
-                (df["_class_key"].astype(str).str.strip() == r["class_key"].strip())
-                &
-                (df["_teacher_id"].astype(str).str.strip() == r["teacher_id"].strip())
-                &
-                (df["教师名称"].astype(str).str.strip() == r["teacher_name"].strip())
-                &
-                (df["学时类型"].astype(str).str.strip() == r["hour_type"].strip())
-            )
-
-            if mask.any():
-
-                matched += 1
-
-            else:
-
-                unmatched.append(r)
-
-        print(f"\n匹配成功: {matched}")
-        print(f"未匹配: {len(unmatched)}")
-
-        if unmatched:
-
-            print("\n===== UNMATCHED =====")
-
-            for r in unmatched:
-
-                print(r)
-
-        for r in teacher_task_records:
-
-            mask = (
-                (df["课程名称"].astype(str).str.strip() == r["course_name"].strip())
-                &
-                (df["_class_key"].astype(str).str.strip() == r["class_key"].strip())
-                &
-                (df["_teacher_id"].astype(str).str.strip() == r["teacher_id"].strip())
-                &
-                (df["教师名称"].astype(str).str.strip() == r["teacher_name"].strip())
-                &
-                (df["学时类型"].astype(str).str.strip() == r["hour_type"].strip())
-            )
-
-            df.loc[mask, "排课起始周"] = r["start_week"]
-            df.loc[mask, "排课结束周"] = r["end_week"]
-            df.loc[mask, "排课起始结束周"] = r["week_range"]
-            df.loc[mask, "上课时间"] = r["time_str"]
-            df.loc[mask, "上课地点"] = r["room"]
-
-        filled = df["排课起始结束周"].notna().sum()
-
-        print(f"\n回填记录数: {filled}")
-
-        if "_class_key" in df.columns:
-
-            df = df.drop(
-                columns=["_class_key", "_teacher_id"],
-                errors="ignore"
-            )
-
-        os.makedirs(
-            out_dir,
-            exist_ok=True
-        )
-
-        template_file = (
-            self.teacher_task_template_file
-        )
-
-        wb = load_workbook(
-            template_file
-        )
-
+        wb = load_task_workbook(self.teacher_task_template_file)
         ws = wb.active
-
-        header_map = {}
-
-        for c in range(
-            1,
-            ws.max_column + 1
-        ):
-
-            name = ws.cell(
-                row=1,
-                column=c
-            ).value
-
-            header_map[
-                str(name).strip()
-            ] = c
-
+        header_map = {str(cell.value).strip(): cell.column for cell in ws[1]}
         if "上课地点" not in header_map:
+            header_map["上课地点"] = ws.max_column + 1
+            ws.cell(1, header_map["上课地点"]).value = "上课地点"
 
-            new_col = ws.max_column + 1
+        for excel_row, fields in records.items():
+            for col, value in fields.items():
+                cell = ws.cell(excel_row, header_map[col])
+                cell.value = value
+                if col in ("上课时间", "上课地点") and "\n" in value:
+                    alignment = copy(cell.alignment)
+                    alignment.wrap_text = True
+                    cell.alignment = alignment
 
-            ws.cell(
-                row=1,
-                column=new_col
-            ).value = "上课地点"
-
-            header_map["上课地点"] = new_col
-
-        write_cols = [
-            "排课起始周",
-            "排课结束周",
-            "排课起始结束周",
-            "上课时间",
-            "上课地点",
-        ]
-
-        for df_row in range(len(df)):
-
-            excel_row = df_row + 2
-
-            for col in write_cols:
-
-                ws.cell(
-                    excel_row,
-                    header_map[col]
-                ).value = df.iloc[df_row][col]
-
-        output_file = os.path.join(
-            out_dir,
-            "教师任务落实_排课回填.xlsx"
-        )
-
+        os.makedirs(out_dir, exist_ok=True)
+        output_file = os.path.join(out_dir, "教师任务落实_排课回填.xlsx")
         wb.save(output_file)
-
         print(f"\n已导出: {output_file}")
-    
+
     def _export_hard_constraint_report(self, repair_result, out_dir):
 
         os.makedirs(out_dir, exist_ok=True)

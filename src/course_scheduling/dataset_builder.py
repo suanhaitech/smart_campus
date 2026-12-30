@@ -1,6 +1,6 @@
 import pandas as pd
 from fealpy.backend import backend_manager as bm
-from collections import OrderedDict
+from collections import defaultdict
 from typing import List
 from pathlib import Path
 from src.course_scheduling.course_template import CourseTemplate
@@ -313,20 +313,42 @@ class DatasetBuilder:
     def _build_room_metadata(self, session_data):
 
         def normalize_class_group(x):
-
-            x = str(x).strip()
-
-            x = x.replace("级", "")
-
-            x = x.replace("；", ";")
-
-            return x
+            text = str(x).replace("级", "").replace("；", ";")
+            return tuple(sorted(name.strip() for name in text.split(";") if name.strip()))
 
         session_of_block = session_data["session_of_block"]
 
+        task_rows = self.teacher_task_df
+        if task_rows is None:
+            task_rows = self.semester_task_df
+        class_codes_by_course = defaultdict(list)
+        main_class_by_code = {}
+        college_by_code = {}
+        if task_rows is not None:
+            for _, row in task_rows.iterrows():
+                if pd.isna(row["教学班"]):
+                    continue
+
+                teaching_class = str(row["教学班"]).strip()
+                course_name = str(row["课程名称"]).strip()
+                class_group = normalize_class_group(row["教学班组成"])
+                class_codes_by_course[course_name, class_group].append(teaching_class)
+
+                main_class = row.get("主教学班")
+                if pd.notna(main_class) and str(main_class).strip():
+                    main_class_by_code[teaching_class] = str(main_class).strip()
+
+                college = row.get("开课学院")
+                if pd.notna(college):
+                    college_by_code[teaching_class] = str(college).strip()
+
         student_lookup = {}
 
-        for teaching_class, group in self.class_student_df.groupby("教学班"):
+        # 学生构成表可能重复导出同一教学班的相同统计记录。
+        student_rows = self.class_student_df.assign(
+            教学班=self.class_student_df["教学班"].astype("string").str.strip()
+        ).drop_duplicates()
+        for teaching_class, group in student_rows.groupby("教学班"):
 
             group = group.copy()
 
@@ -362,12 +384,11 @@ class DatasetBuilder:
         for block_id in block_ids:
 
             session_idx_list = bm.where(session_of_block == block_id)[0]
+            course_templates = [self.templates[idx] for idx in session_idx_list]
 
             room_requirements = {}
 
-            for idx in session_idx_list:
-
-                tpl = self.templates[idx]
+            for tpl in course_templates:
 
                 for ctype, room in zip(
                     tpl.course_types,
@@ -376,45 +397,29 @@ class DatasetBuilder:
 
                     room_requirements[ctype] = int(room)
 
-            tpl0 = self.templates[session_idx_list[0]]
+            tpl0 = course_templates[0]
             course_name = tpl0.name.split("#")[0].strip()
             class_group = ";".join(tpl0.class_names).strip()
 
-            match = self.semester_task_df[
-                (self.semester_task_df["课程名称"]
-                    .astype(str)
-                    .str.strip() == course_name)
+            teaching_classes = [
+                tpl.teaching_class for tpl in course_templates if tpl.teaching_class
             ]
-
-            if len(match) == 0:
-
-                print(course_name, class_group)
-                continue
-
-            elif len(match) > 1:
-
-                target_group = normalize_class_group(class_group)
-
-                match2 = match[
-                    match["教学班组成"]
-                    .astype(str)
-                    .apply(normalize_class_group)
-                    == target_group
-                ]
-
-                if len(match2) > 0:
-                    match = match2
-            
-            teaching_classes = match["教学班"].tolist()
-            
-            root_class = [tc for tc in teaching_classes if not tc.endswith("A")]
-            
-            if len(root_class) > 0:
-                teaching_class = root_class[0]
-            else:
-                teaching_class = teaching_classes[0]
-
-            # profile = student_lookup[teaching_class]
+            if not teaching_classes:
+                teaching_classes = class_codes_by_course.get(
+                    (course_name, normalize_class_group(class_group)), []
+                )
+            main_classes = [
+                tpl.main_teaching_class for tpl in course_templates if tpl.main_teaching_class
+            ]
+            main_classes.extend(
+                main_class_by_code[code] for code in teaching_classes if code in main_class_by_code
+            )
+            main_classes_in_unit = [code for code in teaching_classes if code in main_classes]
+            candidates = list(dict.fromkeys(main_classes_in_unit + teaching_classes + main_classes))
+            teaching_class = next(
+                (code for code in candidates if code in student_lookup),
+                candidates[0] if candidates else None,
+            )
             profile = student_lookup.get(teaching_class)
 
             if profile is None:
@@ -437,7 +442,10 @@ class DatasetBuilder:
             )
 
             # 判断课程开课学院
-            course_college = str(match.iloc[0]["开课学院"]).strip()
+            course_college = next(
+                (college_by_code[code] for code in [teaching_class, *candidates] if code in college_by_code),
+                "",
+            )
 
             # 判断是否外院保留课程
             is_foreign_reserved = (
@@ -636,7 +644,7 @@ class DatasetBuilder:
         # num_rooms = self._compute_num_rooms(
         #     session_data
         # )
-        num_rooms = bm.array([999, 270, 15, 22])
+        num_rooms = bm.array([999, 277, 15, 22])
         
         # ---------- Stage 6: assemble ----------
         problem = TimetableProblem(
