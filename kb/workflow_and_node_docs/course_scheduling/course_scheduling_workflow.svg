@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="952" viewBox="0 0 1080 952" role="img" aria-labelledby="title desc">
+  <title id="title">智慧校园排课系统 · 六节点工作流</title>
+  <desc id="desc">七张业务表和校历依次经过读取、准备、建模、求解、修复与导出。每行左侧标注输入，右侧为核对要点。模型与修复结果同时传入输出节点。</desc>
+  <style>
+    text {font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif; fill:#153149}
+    .tag {font-size:16px;font-weight:bold;fill:#126e66}
+    .label {font-size:21px;font-weight:bold}
+    .detail {font-size:17px;fill:#415b72}
+    .port {font-family:Consolas,monospace;font-size:17px;fill:#214863}
+    .line {stroke:#568197;stroke-width:2;fill:none;marker-end:url(#arrow)}
+  </style>
+  <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#568197"/></marker></defs>
+  <rect width="1080" height="952" rx="20" fill="#f3f7fa"/>
+  <text x="40" y="57" font-size="30" font-weight="bold">智慧校园排课系统</text>
+  <text x="1040" y="54" text-anchor="end" class="tag">课程排课  /  六节点执行路径</text>
+  <path d="M40 82H1040" stroke="#c8d8e2"/>
+  <text x="40" y="119" class="tag">本步输入</text><text x="367" y="119" class="tag">执行顺序 ↓</text><text x="720" y="119" class="tag">核对要点</text>
+  <g transform="translate(0 142)">
+    <text x="40" y="34" class="detail">七张业务表</text><text x="40" y="63" class="detail">校历 JSON</text>
+    <path d="M301 43H354" class="line"/>
+    <rect x="365" width="320" height="86" rx="12" fill="#fff" stroke="#afc8da"/>
+    <text x="386" y="35" class="tag">N01</text><text x="440" y="36" class="label">读取排课文件</text>
+    <text x="386" y="65" class="detail">解析课程阶段和授课顺序</text>
+    <text x="720" y="34" class="detail">教学班与主教学班</text><text x="720" y="63" class="detail">教工号、姓名与任务学时</text>
+    <path d="M525 86V111" class="line"/>
+  </g>
+  <g transform="translate(0 257)">
+    <text x="40" y="34" class="port">load</text><text x="40" y="63" class="detail">内存中的标准化课程表</text>
+    <path d="M301 43H354" class="line"/>
+    <rect x="365" width="320" height="86" rx="12" fill="#fff" stroke="#afc8da"/>
+    <text x="386" y="35" class="tag">N02</text><text x="440" y="36" class="label">准备排课数据</text>
+    <text x="386" y="65" class="detail">生成模板与先行安排</text>
+    <text x="720" y="34" class="detail">固定课按学院与年级匹配</text><text x="720" y="63" class="detail">工程训练按班级屏蔽整周</text>
+    <path d="M525 86V111" class="line"/>
+  </g>
+  <g transform="translate(0 372)">
+    <text x="40" y="34" class="port">course_data</text><text x="40" y="63" class="detail">模板、配置与原始数据</text>
+    <path d="M301 43H354" class="line"/>
+    <rect x="365" width="320" height="86" rx="12" fill="#fff" stroke="#afc8da"/>
+    <text x="386" y="35" class="tag">N03</text><text x="440" y="36" class="label">构建排课问题</text>
+    <text x="386" y="65" class="detail">排定有效周，关联师生资源</text>
+    <text x="720" y="34" class="detail">单元与课次的对应关系</text><text x="720" y="63" class="detail">房型数量上限与实际清单</text>
+    <path d="M525 86V111" class="line"/>
+  </g>
+  <g transform="translate(0 487)">
+    <text x="40" y="34" class="port">options</text><text x="40" y="63" class="detail">种群规模与迭代次数</text>
+    <path d="M301 43H354" class="line"/>
+    <rect x="365" width="320" height="86" rx="12" fill="#e1f4ef" stroke="#84bdb2"/>
+    <text x="386" y="35" class="tag">N04</text><text x="440" y="36" class="label">执行排课算法</text>
+    <text x="386" y="65" class="detail">搜索周内上课时间</text>
+    <text x="720" y="34" class="detail">optimal_val 为修复前评分</text><text x="720" y="63" class="detail">保留同一次求解的模型和编码</text>
+    <path d="M525 86V111" class="line"/>
+  </g>
+  <g transform="translate(0 602)">
+    <text x="40" y="34" class="port">scheduling</text><text x="40" y="63" class="port">optimal_sol</text>
+    <path d="M301 43H354" class="line"/>
+    <rect x="365" width="320" height="86" rx="12" fill="#e1f4ef" stroke="#84bdb2"/>
+    <text x="386" y="35" class="tag">N05</text><text x="440" y="36" class="label">修复排课冲突</text>
+    <text x="386" y="65" class="detail">重排冲突簇，移动剩余课次</text>
+    <text x="720" y="34" class="detail">对比修复前后的五类冲突</text><text x="720" y="63" class="detail">复查未修复课次与拒绝原因</text>
+    <path d="M525 86V111" class="line"/>
+  </g>
+  <g transform="translate(0 717)">
+    <text x="40" y="34" class="port">scheduling + repair_result</text><text x="40" y="63" class="detail">storage（任务目录）</text>
+    <path d="M301 43H354" class="line"/>
+    <rect x="365" width="320" height="86" rx="12" fill="#e1f4ef" stroke="#84bdb2"/>
+    <text x="386" y="35" class="tag">N06</text><text x="440" y="36" class="label">输出课表</text>
+    <text x="386" y="65" class="detail">分配教室，生成授课明细</text>
+    <text x="720" y="34" class="detail">排查教室分配失败</text><text x="720" y="63" class="detail">核对实际学时、教学周和校历周</text>
+    <path d="M525 86V111" class="line"/>
+  </g>
+  <rect x="40" y="832" width="1000" height="94" rx="12" fill="#153149"/>
+  <text x="66" y="870" style="fill:white;font-size:20px;font-weight:bold">教师课表 Excel / JSON</text>
+  <text x="66" y="902" style="fill:#b7eade;font-size:17px;font-family:Consolas,monospace">timetable_file  ·  timetable_json</text>
+  <path d="M485 851V907" stroke="#527384"/>
+  <text x="521" y="869" style="fill:white;font-size:18px">任务目录另存课程总表、班级课表和三份报告</text>
+  <text x="521" y="900" style="fill:#c2d8ea;font-size:17px">具备教师任务模板时，同时生成回填表</text>
+</svg>
